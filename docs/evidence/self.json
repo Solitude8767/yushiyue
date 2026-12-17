@@ -1,0 +1,17 @@
+{
+  "version": "7.0.0",
+  "ok": true,
+  "checks": {
+    "/": true,
+    "/ui/style.css": true,
+    "/ui/icons.js": true,
+    "/ui/app.js": true,
+    "/ui/badminton_avatar.ico": true,
+    "/api/meta": true,
+    "video": true,
+    "delayed": true,
+    "unknown": true,
+    "recoverable": true,
+    "settings": true
+  }
+}

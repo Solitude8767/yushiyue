@@ -1,165 +1,286 @@
 // Synthetic local window only. No user browser profile, no live reservation calls.
-const {chromium}=require('playwright-core')
-const {spawn}=require('node:child_process')
-const {once}=require('node:events')
-const {createInterface}=require('node:readline')
-const fs=require('node:fs')
-const path=require('node:path')
-const assert=require('node:assert/strict')
-const dir=path.resolve(process.argv[2]||'test-results')
-fs.mkdirSync(dir,{recursive:true})
-let browser,page
-const errors=[], report=[]
-const ok=(k,v=true)=>{report.push({check:k,observed:v}); console.log('OK '+k+' ',v)}
-const app=spawn(process.env.YU_PYTHON||'python',[path.join(__dirname,'ui_host.py')],{stdio:['pipe','pipe','pipe'],windowsHide:true})
-const stopped=once(app,'exit')
-app.stderr.on('data',d=>errors.push(String(d)))
-const url=Promise.race([once(createInterface({input:app.stdout}),'line').then(([v])=>v),stopped.then(()=>{throw Error('Host failed')})])
-const click=async (act,v)=>page.locator('[data-act="'+act+'"]'+(v?'[data-value="'+v+'"]':'')+':visible').first().click()
-const go=async p=>{await click('go',p);await page.waitForSelector('#main .wrap')}
-const shot=async (selector,name)=>page.locator(selector).first().screenshot({path:path.join(dir,name+'.png')})
-const modalOK=()=>page.locator('dialog [data-act=confirm]').click()
-async function download(act,file){
-  const [d]=await Promise.all([page.waitForEvent('download'),click(act)])
-  await d.saveAs(path.join(dir,file))
-  return fs.readFileSync(path.join(dir,file),'utf8')
+const { chromium } = require('playwright-core')
+const { spawn } = require('node:child_process')
+const { once } = require('node:events')
+const { createInterface } = require('node:readline')
+const fs = require('node:fs')
+const path = require('node:path')
+const assert = require('node:assert/strict')
+const dir = path.resolve(process.argv[2] || 'test-results')
+fs.mkdirSync(dir, { recursive: true })
+let browser, page
+const errors = [],
+  report = []
+const ok = (k, v = true) => {
+  report.push({ check: k, observed: v })
+  console.log('OK ' + k + ' ', v)
 }
-async function inspect(tag){
-  const overflow=await page.evaluate(()=>[...document.querySelectorAll('main, aside, header,.card, .cell>button,.nav-item,.batch-title,.btn,.wrap')].filter(e=>e.clientWidth&&e.scrollWidth-e.clientWidth>3).map(e=>[e.tagName,e.className,e.scrollWidth-e.clientWidth]))
-  if(overflow.length)errors.push([tag,overflow])
-}
-;(async()=>{
- const base=await url
- browser=await chromium.launch({headless:true,...(process.env.YU_CHROMIUM?{executablePath:process.env.YU_CHROMIUM}:{channel:'msedge'})})
- const context=await browser.newContext({viewport:{width:1360,height:820},acceptDownloads:true,timezoneId:'Asia/Shanghai',locale:'zh-CN'})
- await context.route('**/*',r=>r.request().url().startsWith(new URL(base).origin+'/')||r.request().url().startsWith('blob:')?r.continue():r.abort())
- page=await context.newPage()
- page.setDefaultTimeout(7500)
- page.on('pageerror',ex=>errors.push(ex.message))
- page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text())})
- await page.goto(base)
- await page.waitForSelector('body[data-ready=true]')
- await shot('.hero','hero')
- await shot('.metrics','metrics')
- await shot('#sidebar','nav')
- ok('initial dashboard')
- for(const width of [1360,1120,980,940,820,700,480,390]){
-   await page.setViewportSize({width,height:width>=1100?820:680})
-   for(const p of ['home','calendar','tasks','templates','history','settings','logs']){
-     await go(p)
-     await inspect(p+width)
-   }
- }
- ok('7 pages x 8 viewport sizes')
- await page.setViewportSize({width:1360,height:850})
- await go('calendar')
- assert.equal(await page.locator('.cell').count(),15)
- await click('slot','19:00-20:00')
- await click('more','19:00-20:00')
- await click('slot','20:00-21:00')
- await click('court','A3')
- await shot('.book-layout .content','slots')
- await shot('.book-layout>.stack:last-child .content','execution')
- await click('save-plan')
- await page.fill('#template-name','晚间训练')
- await modalOK()
- await page.waitForSelector('dialog',{state:'hidden'})
- await go('templates')
- await click('default')
- await page.waitForSelector('.link.accent')
- await click('use')
- assert.equal(await page.locator('.chosen').count(),2)
- ok('template + default + apply')
- await page.selectOption('#scenario','partial')
- await click('start')
- await modalOK()
- await page.waitForSelector('.job-row .partial')
- await page.waitForSelector('.job-row .success')
- await shot('.batch','batch')
- await page.locator('.job-row').first().click()
- await page.waitForSelector('.receipt')
- await shot('dialog','receipt')
- await click('job-logs')
- await page.waitForSelector('.event')
- ok('two slots, distinct success and partial receipts')
- await go('calendar')
- await click('clear-slots')
- await click('slot','17:00-18:00')
- await page.selectOption('#scenario','unknown')
- await click('start');await modalOK()
- await page.waitForSelector('.job-row .unknown')
- await page.locator('.job-row:has(.unknown)').first().click()
- await click('resolve-ok')
- await modalOK()
- await page.waitForSelector('dialog .success')
- await click('dismiss')
- ok('manual receipt reconciliation')
- await go('calendar')
- await click('mode','live')
- assert.equal(await page.inputValue('#key'),'')
- await page.fill('#key','SYNTHETIC_MARKER')
- await click('timing','now')
- await click('start')
- assert.equal(await page.locator('#confirm-live').count(),1)
- await modalOK()
- assert.match(await page.textContent('.dialog-error'),/确认/)
- await click('dismiss')
- await click('mode','demo')
- assert.equal(await page.locator('#key').count(),0)
- ok('real-mode confirmation barrier; NO real submission')
- await click('timing','later')
- await click('start')
- await modalOK()
- await page.waitForSelector('.job-row .waiting')
- await click('stop-batch')
- await modalOK()
- await page.waitForSelector('.job-row .stopped')
- ok('scheduled batch cancellation')
- await go('history')
- await page.selectOption('#history-status','partial')
- assert.equal(await page.locator('.job-row').count(),1)
- const csv=await download('history-export','history.csv')
- assert.ok(csv.includes('部分成功')&&!csv.includes('SYNTHETIC_MARKER')&&!csv.includes('已停止'))
- ok('filtered CSV')
- await go('settings')
- await click('pref-court','Y3')
- await page.fill('#pref-timeout','8')
- await click('save-prefs')
- await page.waitForSelector('#toast.show')
- await click('theme')
- await page.waitForSelector('html[data-theme=dark]')
- const backup=await download('backup','settings.json')
- const obj=JSON.parse(backup)
- assert.ok(!backup.includes('SYNTHETIC_MARKER'))
- assert.deepEqual(obj.settings.priorities.Y,[4,5,3])
- assert.equal(obj.settings.timeout,8)
- await go('templates');await click('delete-plan');await modalOK()
- await page.waitForSelector('.empty')
- await go('settings')
- await page.setInputFiles('#restore-file',path.join(dir,'settings.json'))
- await modalOK()
- await page.waitForSelector('dialog',{state:'hidden'})
- await page.reload();await page.waitForSelector('body[data-ready=true]')
- await page.waitForSelector('.preset-row')
- await page.waitForSelector('html[data-theme=dark]')
- await shot('.overview.bottom .content','recent-dark')
- ok('durable settings, dark mode and backup restore')
- await go('logs')
- await page.waitForSelector('.event')
- const log=await download('logs-export','logs.csv')
- assert.ok(!log.includes('SYNTHETIC_MARKER'))
- await click('logs-clear');await modalOK()
- await page.waitForSelector('#events .event:only-child')
- await go('history');await click('clear-history');await modalOK()
- await page.waitForSelector('.empty')
- ok('clear local logs & demo history')
- assert.deepEqual(errors,[])
-})().catch(e=>{console.error(e.message);process.exitCode=1})
-.finally(async()=>{
- if(browser)await browser.close()
- app.stdin.end('stop\n')
- await stopped
- fs.writeFileSync(path.join(dir,'ui-check.json'),JSON.stringify({report,errors,ok:!process.exitCode&&!errors.length},null,2))
- if(errors.length){console.error(JSON.stringify(errors).slice(0,2000));process.exitCode=1}
+const app = spawn(process.env.YU_PYTHON || 'python', [path.join(__dirname, 'ui_host.py')], {
+  stdio: ['pipe', 'pipe', 'pipe'],
+  windowsHide: true,
 })
-
+const stopped = once(app, 'exit')
+app.stderr.on('data', (d) => errors.push(String(d)))
+const url = Promise.race([
+  once(createInterface({ input: app.stdout }), 'line').then(([v]) => v),
+  stopped.then(() => {
+    throw Error('Host failed')
+  }),
+])
+const click = async (act, v) =>
+  page
+    .locator('[data-act="' + act + '"]' + (v ? '[data-value="' + v + '"]' : '') + ':visible')
+    .first()
+    .click()
+const go = async (p) => {
+  await click('go', p)
+  await page.waitForSelector('#main .wrap')
+}
+const shot = async (selector, name) =>
+  page
+    .locator(selector)
+    .first()
+    .screenshot({ path: path.join(dir, name + '.png') })
+const modalOK = () => page.locator('dialog [data-act=confirm]').click()
+async function download(act, file) {
+  const [d] = await Promise.all([page.waitForEvent('download'), click(act)])
+  await d.saveAs(path.join(dir, file))
+  return fs.readFileSync(path.join(dir, file), 'utf8')
+}
+async function inspect(tag) {
+  const overflow = await page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        'main, aside, header,.card, .cell>button,.nav-item,.batch-title,.btn,.wrap',
+      ),
+    ]
+      .filter((e) => e.clientWidth && e.scrollWidth - e.clientWidth > 3)
+      .map((e) => [e.tagName, e.className, e.scrollWidth - e.clientWidth]),
+  )
+  if (overflow.length) errors.push([tag, overflow])
+}
+;(async () => {
+  const base = await url
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.YU_CHROMIUM ? { executablePath: process.env.YU_CHROMIUM } : { channel: 'msedge' }),
+  })
+  const context = await browser.newContext({
+    viewport: { width: 1360, height: 820 },
+    acceptDownloads: true,
+    timezoneId: 'Asia/Shanghai',
+    locale: 'zh-CN',
+  })
+  await context.route('**/*', (r) =>
+    r
+      .request()
+      .url()
+      .startsWith(new URL(base).origin + '/') || r.request().url().startsWith('blob:')
+      ? r.continue()
+      : r.abort(),
+  )
+  page = await context.newPage()
+  page.setDefaultTimeout(7500)
+  page.on('pageerror', (ex) => errors.push(ex.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text())
+  })
+  // A bad first response must not leave the desktop at an unrecoverable loading screen.
+  await page.route(
+    '**/api/meta',
+    (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{' }),
+    { times: 1 },
+  )
+  await page.goto(base)
+  await click('retry-connect')
+  await page.waitForSelector('body[data-ready=true]')
+  ok('retry after initial service interruption')
+  await shot('.overview', 'overview')
+  await shot('.hero', 'hero')
+  await shot('.metrics', 'metrics')
+  await shot('#sidebar', 'nav')
+  ok('initial dashboard')
+  if (!process.env.YU_CHROMIUM) {
+    await click('about')
+    await page.locator('dialog video').evaluate(async (v) => {
+      v.muted = true
+      await v.play()
+    })
+    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0.1)
+    const dimensions = await page
+      .locator('dialog video')
+      .evaluate((v) => [v.videoWidth, v.videoHeight, v.duration])
+    assert.ok(dimensions[0] > 0 && dimensions[1] > 0 && dimensions[2] > 0)
+    ok('Edge local video playback', dimensions)
+    await click('dismiss')
+  }
+  for (const width of [1360, 1120, 980, 940, 820, 700, 480, 390]) {
+    await page.setViewportSize({ width, height: width >= 1100 ? 820 : 680 })
+    for (const p of ['home', 'calendar', 'tasks', 'templates', 'history', 'settings', 'logs']) {
+      await go(p)
+      await inspect(p + width)
+    }
+  }
+  ok('7 pages x 8 viewport sizes')
+  await page.setViewportSize({ width: 1360, height: 850 })
+  await go('calendar')
+  assert.equal(await page.locator('.cell').count(), 15)
+  await click('slot', '19:00-20:00')
+  await click('more', '19:00-20:00')
+  await click('slot', '20:00-21:00')
+  await click('court', 'A3')
+  await shot('.book-layout', 'booking')
+  await shot('.book-layout .content', 'slots')
+  await shot('.book-layout>.stack:last-child .content', 'execution')
+  await click('save-plan')
+  await page.fill('#template-name', '晚间训练')
+  await modalOK()
+  await page.waitForSelector('dialog', { state: 'hidden' })
+  await go('templates')
+  await click('default')
+  await page.waitForSelector('.link.accent')
+  await click('use')
+  assert.equal(await page.locator('.chosen').count(), 2)
+  ok('template + default + apply')
+  await page.selectOption('#scenario', 'partial')
+  await click('start')
+  await modalOK()
+  await page.waitForSelector('.job-row .partial')
+  await page.waitForSelector('.job-row .success')
+  await shot('.batch', 'batch')
+  for (const width of [940, 1120, 1360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await inspect('task-list-' + width)
+  }
+  await page.locator('.job-row').first().click()
+  await page.waitForSelector('.receipt')
+  await shot('dialog', 'receipt')
+  await click('job-logs')
+  await page.waitForSelector('.event')
+  ok('two slots, distinct success and partial receipts')
+  await go('calendar')
+  await click('clear-slots')
+  await click('slot', '17:00-18:00')
+  await page.selectOption('#scenario', 'unknown')
+  await click('start')
+  await modalOK()
+  await page.waitForSelector('.job-row .unknown')
+  await page.locator('.job-row:has(.unknown)').first().click()
+  await click('resolve-ok')
+  await modalOK()
+  await page.waitForSelector('dialog .success')
+  await click('dismiss')
+  ok('manual receipt reconciliation')
+  await go('calendar')
+  await click('mode', 'live')
+  assert.equal(await page.inputValue('#key'), '')
+  await page.fill('#key', 'SYNTHETIC_MARKER')
+  await click('timing', 'now')
+  await click('start')
+  assert.equal(await page.locator('#confirm-live').count(), 1)
+  await modalOK()
+  assert.match(await page.textContent('.dialog-error'), /确认/)
+  await click('dismiss')
+  await click('mode', 'demo')
+  assert.equal(await page.locator('#key').count(), 0)
+  ok('real-mode confirmation barrier; NO real submission')
+  await click('timing', 'later')
+  await click('start')
+  await modalOK()
+  await page.waitForSelector('.job-row .waiting')
+  await click('stop-batch')
+  await modalOK()
+  await page.waitForSelector('.job-row .stopped')
+  ok('scheduled batch cancellation')
+  await go('history')
+  await page.selectOption('#history-status', 'partial')
+  assert.equal(await page.locator('.job-row').count(), 1)
+  const csv = await download('history-export', 'history.csv')
+  assert.ok(csv.includes('部分成功') && !csv.includes('SYNTHETIC_MARKER') && !csv.includes('已停止'))
+  await click('analytics')
+  assert.match(await page.locator('.analysis-panel .large-number').textContent(), /50%/)
+  await click('dismiss')
+  ok('filtered CSV and counts')
+  await go('settings')
+  await click('pref-court', 'Y3')
+  await page.fill('#pref-timeout', '8')
+  await click('save-prefs')
+  await page.waitForSelector('#toast.show')
+  await click('theme')
+  await page.waitForSelector('html[data-theme=dark]')
+  const backup = await download('backup', 'settings.json')
+  const obj = JSON.parse(backup)
+  assert.ok(!backup.includes('SYNTHETIC_MARKER'))
+  assert.deepEqual(obj.settings.priorities.Y, [4, 5, 3])
+  assert.equal(obj.settings.timeout, 8)
+  await go('templates')
+  await click('delete-plan')
+  await modalOK()
+  await page.waitForSelector('.empty')
+  await go('settings')
+  await page.setInputFiles('#restore-file', path.join(dir, 'settings.json'))
+  await modalOK()
+  await page.waitForSelector('dialog', { state: 'hidden' })
+  await page.reload()
+  await page.waitForSelector('body[data-ready=true]')
+  await page.waitForSelector('.preset-row')
+  await page.waitForSelector('html[data-theme=dark]')
+  await shot('.overview.bottom .content', 'recent-dark')
+  for (const width of [940, 1120, 1360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await inspect('record-rows-' + width)
+  }
+  ok('durable settings, dark mode and backup restore')
+  await go('settings')
+  const old = {
+    version: 1,
+    advanced: {
+      by_hall: Object.fromEntries(
+        ['A', 'G', 'Y'].map((h) => [h, { selected_places: [2, 3], priority: [3, 2] }]),
+      ),
+      request_timeout: 3,
+      poll_interval_ms: 100,
+      max_wait_available_seconds: 30,
+    },
+  }
+  await page.setInputFiles('#restore-file', {
+    name: 'reserve_settings.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(old)),
+  })
+  await modalOK()
+  await page.waitForSelector('dialog', { state: 'hidden' })
+  assert.equal(await page.inputValue('#pref-interval'), '1')
+  assert.ok((await page.locator('#venue-A .prior').textContent()).includes('3 → 2'))
+  ok('legacy settings migration')
+  await go('logs')
+  await page.waitForSelector('.event')
+  const log = await download('logs-export', 'logs.csv')
+  assert.ok(!log.includes('SYNTHETIC_MARKER'))
+  await click('logs-clear')
+  await modalOK()
+  await page.waitForSelector('#events .event:only-child')
+  await go('history')
+  await click('clear-history')
+  await modalOK()
+  await page.waitForSelector('.empty')
+  ok('clear local logs & demo history')
+  assert.deepEqual(errors, [])
+})()
+  .catch((e) => {
+    console.error(e.message)
+    process.exitCode = 1
+  })
+  .finally(async () => {
+    if (browser) await browser.close()
+    app.stdin.end('stop\n')
+    await stopped
+    fs.writeFileSync(
+      path.join(dir, 'ui-check.json'),
+      JSON.stringify({ report, errors, ok: !process.exitCode && !errors.length }, null, 2),
+    )
+    if (errors.length) {
+      console.error(JSON.stringify(errors).slice(0, 2000))
+      process.exitCode = 1
+    }
+  })

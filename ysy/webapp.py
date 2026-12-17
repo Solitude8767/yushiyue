@@ -32,6 +32,7 @@ def table(rows):
 
 def make_app(engine, secret, origin, desktop=None):
     app = Flask("yushiyue", static_folder=None)
+    app.json.sort_keys = False
     app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
     store = engine.store
 
@@ -151,6 +152,10 @@ def make_app(engine, secret, origin, desktop=None):
         store.restore(request.json)
         return jsonify(ok=True)
 
+    @app.post("/api/import-v6")
+    def legacy():
+        return jsonify(store.import_legacy(request.json))
+
     @app.post("/api/templates")
     def templates():
         return jsonify(store.save_template(request.json))
@@ -168,7 +173,7 @@ def make_app(engine, secret, origin, desktop=None):
 
     @app.get("/api/history.csv")
     def history_export():
-        mode = enum(request.args.get("mode"), ("demo", "live", "all"), "导出范围")
+        mode = enum(request.args.get("mode", "all"), ("demo", "live", "all"), "导出范围")
         rows = [
             [
                 "任务编号",
@@ -187,6 +192,10 @@ def make_app(engine, secret, origin, desktop=None):
         ]
         for j in store.jobs():
             if mode != "all" and mode != j["mode"]:
+                continue
+            if request.args.get("today") == "true" and not j["created"].startswith(
+                now().date().isoformat()
+            ):
                 continue
             if any(
                 request.args.get(field, "all") not in ("all", "", j[field])
@@ -233,6 +242,10 @@ def make_app(engine, secret, origin, desktop=None):
     @app.post("/api/updates")
     def update_check():
         return jsonify(updates.latest())
+
+    @app.post("/api/update-download")
+    def update_download():
+        return jsonify(updates.stage(store.root, request.json.get("tag")))
 
     @app.post("/api/window/<action>")
     def window(action):

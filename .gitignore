@@ -38,4 +38,5 @@ Thumbs.db
 .idea/
 playwright-report/
 test-results/
-
+self-test.json
+window-test.json

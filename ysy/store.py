@@ -8,7 +8,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from .model import ACTIVE, DEFAULT, check, obj, options, stamp, template
+from .model import ACTIVE, DEFAULT, check, now, obj, options, stamp, template
 
 
 def encode(data):
@@ -105,6 +105,15 @@ class Store:
                 for r in self.db.execute(sql + " ORDER BY rowid DESC", tuple(ACTIVE) if active else ())
             ]
 
+    def batch_ids(self, key):
+        with self.lock:
+            return [
+                r[0]
+                for r in self.db.execute(
+                    "SELECT id FROM jobs WHERE json_extract(body,'$.batch')=? ORDER BY rowid", (key,)
+                )
+            ]
+
     def get(self, key):
         with self.lock:
             row = self.db.execute("SELECT body FROM jobs WHERE id=?", (key,)).fetchone()
@@ -113,14 +122,19 @@ class Store:
 
     def clear_history(self, mode):
         with self.lock, self.db:
+            # 未来的已确认场次仍承担防重提醒；清理历史不能无意绕过这一点。
+            today = now().date().isoformat()
             keys = [
                 (j["id"],)
                 for j in self.jobs()
-                if j["mode"] == mode and j["status"] not in ACTIVE and j["status"] != "unknown"
+                if j["mode"] == mode
+                and j["status"] not in ACTIVE
+                and j["status"] != "unknown"
+                and not (mode == "live" and j["success"] and j["date"] >= today)
             ]
             self.db.executemany("DELETE FROM jobs WHERE id=?", keys)
             self.db.executemany("DELETE FROM events WHERE job=?", keys)
-            self._event(f"已清除 {len(keys)} 条结束记录。保留活动任务和待核对记录。")
+            self._event(f"已清除 {len(keys)} 条结束记录。保留活动、待核对和日期未过的已确认正式记录。")
             self.revision += 1
             return len(keys)
 
@@ -179,6 +193,34 @@ class Store:
     def backup(self):
         with self.lock:
             return {"format": "ys-1", "settings": self.preferences(), "templates": self.templates()}
+
+    def import_legacy(self, data):
+        """只迁移旧版白名单字段，保留新版方案与显示设置。"""
+        import math
+
+        from .model import HALLS, courts
+
+        check(obj(data).get("version") == 1, "不支持的旧版配置。")
+        old = obj(data.get("advanced"))
+        halls = obj(old.get("by_hall"))
+        with self.lock:
+            new = self.preferences()
+            for h in HALLS:
+                value = obj(halls.get(h))
+                selected = courts(value.get("selected_places"))
+                ordered = courts(value.get("priority") or selected)
+                new["priorities"][h] = list(
+                    dict.fromkeys([x for x in ordered if x in selected] + selected)
+                )
+            for oldname, key, scale, lo, hi in [
+                ("request_timeout", "timeout", 1, 2, 30),
+                ("poll_interval_ms", "interval", 1000, 1, 60),
+                ("max_wait_available_seconds", "max_wait", 1, 5, 600),
+            ]:
+                x = old.get(oldname)
+                check(type(x) in (int, float) and 0 < x <= 10000000, "旧版运行参数无效。")
+                new[key] = min(hi, max(lo, math.ceil(x / scale)))
+            return self.settings(new)
 
     def restore(self, data):
         import re

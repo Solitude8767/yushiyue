@@ -1,6 +1,10 @@
-* -text
+* text=auto eol=lf
+*.bat text eol=crlf
 *.mp4 binary
 *.ico binary
 *.png binary
 *.jpg binary
-
+# Preserve imported evidence as captured in the historical tag.
+tools/v6/* -text
+docs/v6-original.md -text
+docs/v6-review.md -text

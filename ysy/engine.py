@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .model import ACTIVE, HALLS, STATUS, check, enum, now, obj, plan, stamp, wxkey
 from .provider import Feed, QueryError, provider, validate_key
@@ -89,8 +90,6 @@ class Engine:
         self._set(j, *terminal(j, state, note))
 
     def check_key(self, data):
-        from datetime import timedelta
-
         hall = enum(obj(data).get("hall"), HALLS, "场馆")
         key = wxkey(data.get("wxkey"))
         check(data.get("confirm_live") is True, "请确认使用正式平台进行只读验证。")
@@ -106,7 +105,12 @@ class Engine:
         settings = self.store.preferences()
         cfg = plan(payload, settings)
         key = wxkey(payload.get("wxkey")) if cfg["mode"] == "live" else ""
-        batch = token()
+        request_id = payload.get("request_id", "")
+        check(
+            type(request_id) is str and (not request_id or re.fullmatch("[a-f0-9]{32}", request_id)),
+            "请求编号无效。",
+        )
+        batch = request_id or token()
         jobs = make_jobs(cfg, batch)
         # 内存内会话区分，仅用于并发去重；不写入数据库。
         identity = hash(key) if key else "demo"
@@ -114,7 +118,19 @@ class Engine:
         feedkey = (*scope, identity if key else batch)
         with self.lock:
             check(not self.closing, "正在退出，不再接收任务。", 409)
+            if request_id:
+                saved = self.store.batch_ids(request_id)
+                if saved:
+                    return {"batch": request_id, "ids": saved, "reused": True}
             check(len(self.batches) < 8, "同时执行批次过多，请先结束已有任务。", 409)
+            if key and payload.get("confirm_repeat") is not True:
+                for prev in self.store.jobs():
+                    if (
+                        (prev["mode"], prev["hall"], prev["date"]) == scope
+                        and prev["slot"] in cfg["order"]
+                        and prev["success"]
+                    ):
+                        check(False, "该时段已有已确认场地。请核对历史记录后再明确确认追加。", 409)
             for j in self.store.jobs(active=True):
                 if (j["mode"], j["hall"], j["date"]) != scope or j["slot"] not in cfg["order"]:
                     continue
@@ -231,25 +247,51 @@ class Engine:
         run = datetime.fromisoformat(first["runtime"])
         demo = first["mode"] == "demo"
         interval, limit = self.demo_timing if demo else (b.settings["interval"], b.settings["max_wait"])
+        reminded = False
         while self._remaining(b):
             delay = (run - now()).total_seconds()
+            if not reminded and 0 < delay <= 60 and self.notify and b.settings["notify"]:
+                reminded = True
+                try:
+                    self.notify(
+                        ("演练" if demo else "正式") + " · 即将启动",
+                        HALLS[first["hall"]] + " · " + run.strftime("%H:%M") + " 启动，请保持设备唤醒。",
+                    )
+                except Exception:
+                    self.store.log("未能发送启动提醒。")
             if delay <= 0:
                 break
             self._pause(b, min(delay, 10))
         if not self._remaining(b):
             return
-        until = time.monotonic() + limit
+        # 休眠后错过预约窗口时，宁可显式结束，也不晚几个小时补发。
+        late = 0 if first["instant"] else max(0, (now() - run).total_seconds())
+        if late >= limit:
+            self._end_all(b, "interrupted", "已错过启动窗口，未自动补发。")
+            return
+        until = time.monotonic() + limit - late
+        wall_end = (now() if first["instant"] else run) + timedelta(seconds=limit)
         if demo:
             self._pause(b, min(interval, 0.35))
         last_failed = False
         while self._remaining(b) and time.monotonic() < until:
+            if now() >= wall_end:
+                self._end_all(b, "interrupted", "已超过执行窗口，未补发后续请求。")
+                return
             if first["date"] <= now().date().isoformat():
                 self._end_all(b, "failed", "目标日期已到，未补发过期任务。")
                 return
             with self.lock:
+                unchanged = []
+                note = "正在等待所选时段和场地。"
                 for j in self._remaining(b):
                     j["queries"] += 1
-                    self._set(j, "querying", "正在等待所选时段和场地。")
+                    if j["status"] == "querying" and j["note"] == note:
+                        unchanged.append(j)
+                    else:
+                        self._set(j, "querying", note)
+                if unchanged:
+                    self.store.save(unchanged)  # 更新可见轮次，不重复堆积同一条日志。
             try:
                 table = b.feed.fetch(b.client, interval, lambda: not self._remaining(b))
                 last_failed = False
@@ -263,7 +305,10 @@ class Engine:
                         self._set(j, "querying", str(err))
             else:
                 for j in self._remaining(b):
-                    self._handle(b, j, table, until)
+                    self._handle(b, j, table, until, wall_end)
+                if now() >= wall_end or time.monotonic() >= until:
+                    self._end_all(b, "interrupted", "查询或提交已超出执行窗口，未补发后续请求。")
+                    return
             self._pause(b, max(0, min(interval, until - time.monotonic())))
         with self.lock:
             for j in self._remaining(b):
@@ -274,7 +319,7 @@ class Engine:
                 else:
                     self._finish(j, "empty", "等待结束，没有满足条件的目标场地。")
 
-    def _handle(self, b, j, table, until):
+    def _handle(self, b, j, table, until, wall_end):
         tried = {x["court"] for x in j["attempts"]}
         candidates = [c for c in j["priority"] if c in table.get(j["slot"], ()) and c not in tried]
         if j["policy"] == "enough" and len(candidates) < j["need"] - len(j["success"]):
@@ -283,7 +328,8 @@ class Engine:
             with self.lock:
                 if j["status"] != "querying" or time.monotonic() >= until:
                     return
-                if j["date"] <= now().date().isoformat():
+                current = now()
+                if current >= wall_end or j["date"] <= current.date().isoformat():
                     return
                 item = {"court": court, "result": "pending", "ts": stamp()}
                 j["attempts"].append(item)

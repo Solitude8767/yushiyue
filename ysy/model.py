@@ -112,14 +112,15 @@ def wxkey(raw):
     check(type(raw) is str and 0 < len(raw.strip()) <= 8192, "请输入 wxkey 或完整预约链接。")
     raw = raw.strip()
     try:
-        if "://" in raw:
+        is_link = "://" in raw
+        if is_link:
             url = urlsplit(raw)
             check(
                 url.scheme in ("https", "http") and url.hostname == HOST,
                 "请粘贴原预约平台的有效链接，或直接输入 wxkey。",
             )
             raw = url.query
-        if "wxkey=" in raw:
+        if is_link or raw.startswith("?") or "wxkey=" in raw:
             values = parse_qs(raw.lstrip("?"), keep_blank_values=True).get("wxkey", [])
             check(len(values) == 1, "链接中应有且仅有一个 wxkey。")
             raw = values[0].strip()

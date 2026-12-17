@@ -285,7 +285,29 @@ class Desktop:
                     else:
                         raise TimeoutError
                     results["demo"] = self.store.jobs()[0]["status"]
-                    results["ok"] = results["webview"] == "控制中心" and results["demo"] == "success"
+                    # Render details and exercise a native close-confirmation entry point without touching the desktop.
+                    self.window.evaluate_js("document.querySelector('.job-row').click()")
+                    results["receipt"] = self.window.evaluate_js(
+                        "!!document.querySelector('dialog[open] .receipt')"
+                    )
+                    self.window.evaluate_js("document.querySelector('[data-act=dismiss]').click()")
+                    self.window.evaluate_js("document.querySelector('[data-act=about]').click()")
+                    # Chromium may defer media while a WebView is hidden.
+                    # The separate Edge interaction test exercises decoding/playback.
+                    results["media_controls"] = self.window.evaluate_js(
+                        "!!document.querySelector('dialog[open] video[controls]')"
+                    )
+                    self.window.evaluate_js("window.yuClose()")
+                    results["close_dialog"] = self.window.evaluate_js(
+                        "!!document.querySelector('dialog[open] [data-act=quit]')"
+                    )
+                    results["ok"] = (
+                        results["webview"] == "控制中心"
+                        and results["demo"] == "success"
+                        and results["receipt"]
+                        and results["close_dialog"]
+                        and results["media_controls"]
+                    )
                 except Exception as error:
                     results["error_type"] = type(error).__name__
                 finally:
