@@ -1,0 +1,30 @@
+{"python": "3.12.14", "flask": "3.1.3", "requests": "2.34.2", "mode": "core+shell_methods", "network": "blocked", "source": "71397b1daef74be1b39fa6af8169dfbfe105b676808af08fdec4a801f786f5f1"}
+{"id": "A01", "scenario": "首页、两个静态资源、视频前32字节", "expected": [200, 200, 200, 206, 32], "observed": [200, 200, 200, 206, 32], "meets": true}
+{"id": "A02", "scenario": "后端场馆数、时段数、构建前端与后端时段顺序一致", "expected": [3, 15, true], "observed": [3, 15, true], "meets": true}
+{"id": "A03", "scenario": "完整模拟链接提取、原始值去空格、跨年日期", "expected": [true, true, "2027-01-01"], "observed": [true, true, "2027-01-01"], "meets": true}
+{"id": "A04", "scenario": "空密钥、无效场馆、未选时段、过短间隔", "expected": [400, 400, 400, 400], "observed": [400, 400, 400, 400], "meets": true}
+{"id": "A05", "scenario": "设置保存后回读且新任务继承顺序", "expected": [true, [2, 1], [2, 1]], "observed": [true, [2, 1], [2, 1]], "meets": true}
+{"id": "A06", "scenario": "两时段拆成独立任务；同一批次；各按优先级取一块；配置隐藏密钥", "expected": [2, 1, 2, ["A:2,19:00-20:00;", "A:2,20:00-21:00;"], true], "observed": [2, 1, 2, ["A:2,19:00-20:00;", "A:2,20:00-21:00;"], true], "meets": true}
+{"id": "A07", "scenario": "首次查询超时、第二次为空、第三次命中；达标即停", "expected": [3, 1, [1, 0]], "observed": [3, 1, [1, 0]], "meets": true}
+{"id": "A08", "scenario": "第一块明确被拒，下一块明确成功", "expected": [[1, 1], ["A:2,19:00-20:00;", "A:1,19:00-20:00;"]], "observed": [[1, 1], ["A:2,19:00-20:00;", "A:1,19:00-20:00;"]], "meets": true}
+{"id": "A09", "scenario": "持续无场时超时退出且没有提交", "expected": ["error", true, 0], "observed": ["error", true, 0], "meets": true}
+{"id": "B01", "scenario": "先有非目标时段，第二次才出现目标。应等到第二次", "expected": [2, 1, [1, 0]], "observed": [1, 0, [0, 0]], "meets": false}
+{"id": "B02", "scenario": "目标时段先只有未选的3号，第二次才出现已选2号", "expected": [2, 1, [1, 0]], "observed": [1, 0, [0, 0]], "meets": false}
+{"id": "B03", "scenario": "只要一块场，首笔提交读超时，核对前不得再提交", "expected": 1, "observed": 2, "meets": false}
+{"evidence": "B03", "submitted": ["A:2,19:00-20:00;", "A:1,19:00-20:00;"], "result_success_failure": [1, 1]}
+{"evidence": "B04", "statuses": ["finished", "finished", "finished"], "success_need": [[0, 1], [1, 2], [1, 1]]}
+{"id": "B04", "scenario": "从列表已有的 status 可区分全败、部分、全成（不同状态数）", "expected": 3, "observed": 1, "meets": false}
+{"id": "B05", "scenario": "优先级2,2,1：同一场次不应因配置重复再次提交", "expected": 2, "observed": 3, "meets": false}
+{"evidence": "B05", "submitted": ["A:2,19:00-20:00;", "A:2,19:00-20:00;", "A:1,19:00-20:00;"]}
+{"id": "B06", "scenario": "异常响应首项是字符串 false：不得记为成功（协议健壮性）", "expected": 0, "observed": 1, "meets": false}
+{"id": "B07", "scenario": "只选两块场时申请3块、申请1.9块：建议在启动前拒绝", "expected": ["拒绝", "拒绝"], "observed": [3, 1], "meets": false}
+{"id": "B08", "scenario": "目标日也已过去的任务不应发出任何请求", "expected": 0, "observed": 2, "meets": false}
+{"id": "B09", "scenario": "合成异常带模拟凭据：文件日志、内存日志、任务错误均应脱敏", "expected": [false, false, false], "observed": [true, true, true], "meets": false}
+{"id": "B10", "scenario": "同一配置在首次任务执行中再次启动，活动任务数", "expected": 1, "observed": 2, "meets": false}
+{"id": "A10", "scenario": "查询期间停止，查询返回后不再提交", "expected": [true, 0], "observed": [true, 0], "meets": true}
+{"id": "C01", "scenario": "仅模拟5000端口已被占用，本进程尚未启动服务：不可直接宣告成功", "expected": false, "observed": true, "meets": false}
+{"id": "C02", "scenario": "托盘组件缺失：主窗口不应被隐藏，也不应宣告成功", "expected": [0, false], "observed": [1, true], "meets": false}
+{"id": "C03", "scenario": "清理日志后，磁盘及任务卡片不再含原日志（建议口径）", "expected": [false, false], "observed": [false, true], "meets": false}
+{"id": "C04", "scenario": "查询未返回时停止，3.35秒后不应出现线程仍活着却已从管理器消失", "expected": false, "observed": true, "meets": false}
+{"evidence": "C04", "final_status": "stopped", "submitted_after_stop": 0}
+{"total": 24, "met": 10, "gaps": 14}

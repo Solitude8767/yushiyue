@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>羽时约 | 预约场地</title>
+  <style>
+    :root {
+      --ink: #e1e0cc;
+      --muted: rgba(225,224,204,.58);
+      --primary: #dedbc8;
+      --danger: #f2486b;
+      --card-a: #161616;
+      --card-b: #212121;
+      --line: rgba(255,255,255,.10);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-width: 320px; background: #000; color: var(--ink); font-family: "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif; }
+    body { overflow: hidden; }
+    .page {
+      height: 100vh;
+      padding: 20px;
+      background: #000;
+      overflow: auto;
+    }
+    .layout { max-width: 1480px; min-height: calc(100vh - 40px); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(360px, .95fr); gap: 14px; }
+    .stack { display: grid; gap: 22px; align-content: start; }
+    .card {
+      border-radius: 8px;
+      background: var(--card-a);
+      border: 1px solid var(--line);
+      box-shadow: 0 24px 80px rgba(0,0,0,.28);
+      padding: 20px;
+    }
+    .card:nth-child(2), .stack:nth-child(2) .card { background: var(--card-b); }
+    h2 { margin: 0 0 16px; font-size: 26px; line-height: 1; color: var(--ink); font-weight: 600; }
+    .hint { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
+    label.label { display: block; margin-bottom: 8px; color: var(--muted); font-weight: 700; font-size: 13px; }
+    input, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255,255,255,.04);
+      padding: 13px 14px;
+      outline: none;
+      color: var(--ink);
+      font: inherit;
+    }
+    select { appearance: none; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .span-2 { grid-column: span 2; }
+    .date-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center; }
+    .fixed-time { border-radius: 999px; padding: 12px 18px; background: var(--primary); color: #000; font-weight: 900; white-space: nowrap; }
+    .time-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; max-height: 420px; overflow: auto; padding-right: 4px; }
+    .time-row { display: grid; grid-template-columns: auto minmax(84px,1fr) 58px; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+    .time-row input[type="checkbox"] { width: 22px; height: 22px; padding: 0; accent-color: var(--primary); }
+    .time-row input[type="number"] { padding: 8px 8px; text-align: center; }
+    .slot { font-weight: 900; color: var(--ink); font-size: 13px; }
+    .logbox { min-height: 360px; max-height: 520px; overflow: auto; white-space: pre-wrap; font: 12px/1.6 Consolas, monospace; padding: 16px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--ink); }
+    .task-list { display: grid; gap: 12px; }
+    .task-item { cursor: pointer; border-radius: 8px; padding: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+    .task-item.active { outline: 2px solid rgba(94,79,238,.55); }
+    .task-title { display:flex; justify-content:space-between; gap:12px; font-weight:900; font-size:13px; margin-bottom:6px; }
+    .task-meta { color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .status { border-radius:999px; padding:4px 9px; background:rgba(255,255,255,.7); white-space:nowrap; }
+    .toast { position: fixed; right: 24px; bottom: 24px; z-index: 20; max-width: 520px; padding: 14px 16px; border-radius: 8px; background: #1f2937; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.35); display:none; }
+    .toast.show { display:block; }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .form-grid, .time-grid { grid-template-columns: 1fr; } .span-2 { grid-column: span 1; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <main class="layout">
+      <section class="stack">
+        <div class="card">
+          <h2>启动设置</h2>
+          <div class="form-grid">
+            <div>
+              <label class="label">启动日期</label>
+              <div class="date-row">
+                <input id="runtimeDate" type="date" />
+                <div class="fixed-time">08:00</div>
+              </div>
+              <input id="runtime" type="hidden" />
+            </div>
+            <div>
+              <label class="label">选择场馆</label>
+              <select id="hall">
+                <option value="A">副馆 A</option>
+                <option value="Y">主馆 Y</option>
+                <option value="G">古镇口 G</option>
+              </select>
+            </div>
+            <div class="span-2">
+              <label class="label">wxkey 明文或完整链接</label>
+              <input id="wxkey" type="text" placeholder="可以直接粘贴完整链接，程序会自动提取 wxkey=...& 中间部分" />
+            </div>
+            <div class="span-2 hint" id="orderdateHint">预约日期：-</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>时间段与数量</h2>
+          <div class="hint">勾选要预约的时间段；数量表示该时间段最多预约几个场地。</div>
+          <div class="time-grid" id="timeGrid"></div>
+        </div>
+      </section>
+
+      <section class="stack">
+        <div class="card">
+          <h2>当前任务日志</h2>
+          <div class="logbox" id="logBox">还没有选择任务。</div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const TIME_SLOTS = PLACEHOLDER_TIME_SLOTS;
+    const DEFAULT_PRIORITY = PLACEHOLDER_DEFAULT_PRIORITY;
+    const runtimeDateEl = document.getElementById("runtimeDate");
+    const runtimeEl = document.getElementById("runtime");
+    const hallEl = document.getElementById("hall");
+    const wxkeyEl = document.getElementById("wxkey");
+    const timeGridEl = document.getElementById("timeGrid");
+    const logBoxEl = document.getElementById("logBox");
+    const toastEl = document.getElementById("toast");
+    const orderdateHintEl = document.getElementById("orderdateHint");
+    let selectedTaskId = null;
+    let logCursor = 0;
+
+    function showToast(text) {
+      toastEl.textContent = text;
+      toastEl.classList.add("show");
+      setTimeout(() => toastEl.classList.remove("show"), 3600);
+    }
+    function todayString() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+    }
+    function syncRuntime() {
+      runtimeEl.value = `${runtimeDateEl.value || todayString()}T08:00`;
+      const dt = new Date(runtimeEl.value);
+      dt.setDate(dt.getDate() + 1);
+      orderdateHintEl.textContent = `预约日期：${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}，也就是启动日期的第二天`;
+    }
+    function normalizeWxkeyLocal(text) {
+      text = (text || "").trim();
+      if (!text.includes("wxkey=")) return text;
+      try {
+        const url = new URL(text);
+        const value = url.searchParams.get("wxkey");
+        if (value) return value.trim();
+      } catch (e) {}
+      return text.split("wxkey=", 2)[1].split("&", 1)[0].trim();
+    }
+    function normalizeWxkeyField() {
+      const fixed = normalizeWxkeyLocal(wxkeyEl.value);
+      if (fixed !== wxkeyEl.value.trim()) {
+        wxkeyEl.value = fixed;
+        showToast("已自动从完整链接中提取 wxkey。");
+      }
+      return fixed;
+    }
+    function buildTimeGrid() {
+      timeGridEl.innerHTML = "";
+      const defaults = new Set(["16:00-17:00","17:00-18:00","18:00-19:00","19:00-20:00","20:00-21:00"]);
+      for (const slot of TIME_SLOTS) {
+        const checked = defaults.has(slot);
+        const row = document.createElement("label");
+        row.className = "time-row";
+        row.innerHTML = `
+          <input type="checkbox" class="time-check" data-slot="${slot}" ${checked ? "checked" : ""}>
+          <span class="slot">${slot}</span>
+          <input type="number" class="time-count" data-slot="${slot}" min="0" max="8" value="${checked ? 1 : 0}">
+        `;
+        const cb = row.querySelector(".time-check");
+        const num = row.querySelector(".time-count");
+        cb.addEventListener("change", () => {
+          if (cb.checked && Number(num.value) <= 0) num.value = 1;
+          if (!cb.checked) num.value = 0;
+        });
+        num.addEventListener("input", () => { cb.checked = Number(num.value) > 0; });
+        timeGridEl.appendChild(row);
+      }
+    }
+    async function getAdvancedSettings() {
+      const res = await fetch("/api/advanced-settings");
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.message || "读取高级参数失败");
+      return data.settings;
+    }
+    async function collectPayload() {
+      syncRuntime();
+      const wxkey = normalizeWxkeyField();
+      if (!wxkey) throw new Error("请先输入 wxkey。");
+      const order = {};
+      document.querySelectorAll(".time-count").forEach(input => {
+        const slot = input.dataset.slot;
+        const value = Number(input.value || 0);
+        order[slot] = value > 0 ? value : 0;
+      });
+      if (Object.values(order).every(v => v <= 0)) throw new Error("请至少选择一个时间段。");
+      const settings = await getAdvancedSettings();
+      const hallSettings = settings.by_hall?.[hallEl.value] || {};
+      const selectedPlaces = (hallSettings.selected_places || DEFAULT_PRIORITY[hallEl.value] || []).map(Number);
+      let priority = (hallSettings.priority || selectedPlaces).map(Number).filter(x => selectedPlaces.includes(x));
+      for (const p of selectedPlaces) if (!priority.includes(p)) priority.push(p);
+      return {
+        runtime: runtimeEl.value,
+        hall: hallEl.value,
+        wxkey,
+        order,
+        selected_places: selectedPlaces,
+        priority,
+        request_timeout: Number(settings.request_timeout || 3),
+        poll_interval_ms: Number(settings.poll_interval_ms || 100),
+        max_wait_available_seconds: Number(settings.max_wait_available_seconds || 30),
+      };
+    }
+    async function checkWxkey() {
+      const payload = await collectPayload();
+      showToast("正在检查 wxkey...");
+      const res = await fetch("/api/check-wxkey", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.message || "检查失败");
+      showToast(data.message);
+    }
+    async function startTask() {
+      const payload = await collectPayload();
+      const res = await fetch("/api/tasks", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.message || "创建任务失败");
+      selectedTaskId = data.task.id;
+      logCursor = 0;
+      logBoxEl.textContent = "";
+      showToast(`任务已创建：${data.task.id}`);
+      window.parent.postMessage({source:"reserve-ui", type:"tasks-updated", taskId:selectedTaskId}, "*");
+    }
+    async function pollLogs() {
+      if (!selectedTaskId) return;
+      const res = await fetch(`/api/tasks/${selectedTaskId}/logs?cursor=${logCursor}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) return;
+      if (data.logs.length) {
+        const prefix = logBoxEl.textContent && logBoxEl.textContent !== "还没有选择任务。" ? "\n" : "";
+        logBoxEl.textContent += prefix + data.logs.join("\n");
+        logBoxEl.scrollTop = logBoxEl.scrollHeight;
+      }
+      logCursor = data.next_cursor;
+    }
+    window.addEventListener("message", async (event) => {
+      const msg = event.data || {};
+      if (msg.source !== "reserve-shell") return;
+      try {
+        if (msg.action === "check-wxkey") await checkWxkey();
+        if (msg.action === "start-task") await startTask();
+      } catch (e) {
+        showToast(e.message || String(e));
+      }
+    });
+    runtimeDateEl.value = todayString();
+    runtimeDateEl.addEventListener("change", syncRuntime);
+    wxkeyEl.addEventListener("blur", normalizeWxkeyField);
+    buildTimeGrid();
+    syncRuntime();
+    setInterval(pollLogs, 1000);
+  </script>
+</body>
+</html>
