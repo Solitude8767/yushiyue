@@ -1,7 +1,0 @@
-flask
-requests
-pyinstaller
-pystray
-pillow
-pywebview
-cryptography
