@@ -53,12 +53,14 @@ def parse_availability(payload):
         if not isinstance(row, dict):
             continue
         slot = normalize_slot(row.get("timemc"), row.get("endtimemc"))
-        if not slot:
+        # A time label alone is not a court table. Occupied rows are valid, but
+        # require at least one supported court column even when none are bookable.
+        if not slot or not any(f"c{i}" in row for i in range(1, 9)):
             continue
         recognized += 1
         found.setdefault(slot, set()).update(i for i in range(1, 9) if row.get(f"c{i}") == "i")
     if rows and not recognized:
-        raise QueryError("没有识别到支持的时段，已停止。")
+        raise QueryError("没有识别到支持的场地列和时段，已停止。")
     return found
 
 
@@ -180,7 +182,7 @@ class Feed:
     def fetch(self, client, interval, cancelled):
         with self.lock:
             if cancelled():
-                return {}
+                return None  # 未查询，不等同于已查到空场地表。
             if time.monotonic() - self.at >= interval or (self.value is None and self.failure is None):
                 self.failure = None
                 self.value = None
@@ -196,7 +198,10 @@ class Feed:
 
 def validate_key(client):
     try:
-        client.query()
+        table = client.query()
+        if not table:
+            raise Problem("平台未返回可识别的时段，暂不能确认凭据有效。请稍后只读检查。", 422)
+        return len(table)
     except QueryError as error:
         raise Problem(
             str(error) if not error.retry else "查询超时或暂不可用，不能据此判断凭据失效。", 422

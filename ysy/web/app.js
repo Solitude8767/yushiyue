@@ -1,4 +1,5 @@
 import { icon as i, logo, courtArt } from './icons.js'
+import { linkDesk } from './intake.js'
 const $ = (s) => document.querySelector(s)
 const $$ = (s) => [...document.querySelectorAll(s)]
 const esc = (s) =>
@@ -26,6 +27,7 @@ const demoLabel = '离线演练'
 const token = location.hash.slice(1)
 const dlg = $('#dialog')
 let meta,
+  intake,
   state = { jobs: [], templates: [] },
   page = 'home',
   draft,
@@ -70,7 +72,7 @@ async function api(path, data, raw = false) {
   }
   if (r.ok && raw) return r
   const result = await r.json()
-  if (!r.ok) throw Error(result.error || '操作未完成。')
+  if (!r.ok) throw Object.assign(Error(result.error || '操作未完成。'), { status: r.status })
   return result
 }
 async function download(url, filename) {
@@ -161,6 +163,7 @@ function countDown(iso) {
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(pad).join(' : ')
 }
 function tick() {
+  intake?.tick()
   if ($('#local-time')) $('#local-time').textContent = dates().slice(11, 19)
   for (const e of $$('[data-time]')) e.textContent = countDown(e.dataset.time)
 }
@@ -199,6 +202,7 @@ function statusBar() {
 }
 function go(name, value = null) {
   if (dlg.open) closeModal()
+  if (page === 'calendar') intake?.leave()
   if ($('#key')) $('#key').value = ''
   page = name
   if (name === 'calendar') draft = makeDraft(value)
@@ -293,10 +297,10 @@ function home() {
     ? `<div class="eyebrow"><b></b>${live(next) ? '正式预约' : demoLabel}　/　${active(next) && next.status !== 'waiting' ? '当前任务' : '下一项预约'}</div>
      <h2 class="digits">${next.status === 'waiting' ? `<span data-time="${next.runtime}">${countDown(next.runtime)}</span>` : meta.status[next.status]}</h2>
      <p>${next.date}　${hallName(next.hall)}　${next.slot}</p>
-     ${button('查看任务', 'detail', 'arrow', 'btn lime', next.id)}`
+     <div class="hero-links">${button('查看任务', 'detail', 'arrow', 'btn lime', next.id)}${button(intake?.reusable() ? '复用凭据' : '微信取钥', 'wechat', 'key', 'btn ghost')}</div>`
     : `<div class="eyebrow"><b></b>羽毛球　/　场地预约</div>
     <h2>下一场，何时见？</h2><p>选好场馆和时段，定时开始预约。</p>
-    ${button('选择场地', 'go', 'calendar', 'btn lime', 'calendar')}${button('快速演练', 'quick', 'play', 'btn ghost')}`
+    <div class="hero-links">${button('选择场地', 'go', 'calendar', 'btn lime', 'calendar')}${button(intake?.reusable() ? '复用凭据' : '微信取钥', 'wechat', 'key', 'btn ghost')}${button('快速演练', 'quick', 'play', 'btn ghost')}</div>`
   const recent = [...jobs.filter((j) => !ended(j)), ...jobs.filter(ended)].slice(0, 4)
   return `<div class="overview">
     <section class="hero">${courtArt}<div class="hero-text">${lead}</div></section>
@@ -391,9 +395,7 @@ function calendar() {
     ${
       d.mode === 'demo'
         ? `${label('演练场景', `<select id="scenario">${choices(meta.scenarios, d.scenario)}</select>`)}<div class="form-hint">使用本地模拟数据，不需要凭据，不会产生真实订单。</div>`
-        : `${label('wxkey 或预约链接', `<div class="key-group"><input id="key" type="password" autocomplete="off" maxlength="8192" spellcheck="false" placeholder="仅当前任务使用">${ib('eye', 'show-key', '显示或隐藏凭据')}</div>`)}
-       <div class="flex-between"><small>不存入设置和历史</small>${button('只读检查', 'check-key', 'ok', 'link')}</div>
-       ${notice('只连接原平台的 HTTPS 地址。尚未验证平台当前兼容性；请在平台允许的范围内使用。', true)}`
+        : intake.view()
     }
     <div class="seg wide">${button('立即执行', 'timing', '', d.instant ? 'selected' : '', 'now') + button('定时启动', 'timing', '', !d.instant ? 'selected' : '', 'later')}</div>
     <div class="fields two">${label('预约日期', `<input id="book-date" type="date" min="${day(1)}" max="${day(90)}" value="${d.date}" ${d.instant ? 'disabled' : ''}>`)}
@@ -428,7 +430,7 @@ function validateStart() {
   if (!d.date || d.date < day(1) || d.date > day(90)) throw Error('请选择有效的未来预约日期。')
   if (!d.instant && (!d.clock || runText(d) <= dates().slice(0, 16).replace('T', ' ')))
     throw Error('启动时间已过，请改期或明确选择立即执行。')
-  if (live(d) && !$('#key').value.trim()) throw Error('正式预约需要 wxkey。')
+  if (live(d)) intake.field()
 }
 function summaryTable(p) {
   return `<dl class="definition"><dt>目标</dt><dd>${p.date} · ${hallName(p.hall)}</dd>
@@ -455,7 +457,13 @@ function reviewStart() {
               ) +
               '<label class="checkbox"><input type="checkbox" id="confirm-repeat">我确实需要追加预约。</label>'
             : '') +
-          notice('这是正式预约，可能产生订单或费用。超时后请先核对官方记录。', true) +
+          (intake.reusable()
+            ? notice('当前复用之前检查的凭据。切换过微信账号时，请取消并重新取钥。', true)
+            : '') +
+          notice(
+            '仅使用原平台 HTTPS。请确保场馆允许。正式预约可能产生订单或费用，超时后请先核对官方记录。',
+            true,
+          ) +
           '<label class="checkbox"><input id="confirm-live" type="checkbox">我已核对目标日期、账号和数量，确认按平台规则执行。</label>'
         : notice('场景：' + meta.scenarios[d.scenario] + '。不会连接预约平台。')),
     isLive ? '创建正式任务' : '开始演练',
@@ -467,7 +475,7 @@ function reviewStart() {
         request_id: requestID,
         confirm_repeat: !!$('#confirm-repeat')?.checked,
         confirm_live: isLive,
-        wxkey: isLive ? $('#key').value : '',
+        ...(isLive ? intake.field() : {}),
       }
       await submit(payload)
     },
@@ -841,6 +849,17 @@ async function handle(act, v, el) {
       await refresh(true)
       toast('已刷新。')
       break
+    case 'wechat':
+      go('calendar')
+      draft.mode = 'live'
+      draft.instant = false
+      draft.date = nextDay(draft.clock)
+      render()
+      $('#intake-panel')?.scrollIntoView({ block: 'nearest' })
+      break
+    case 'intake':
+      await intake.action(v)
+      break
     case 'quick':
       await submit(makeDraft(example()))
       break
@@ -849,6 +868,7 @@ async function handle(act, v, el) {
       break
     case 'mode':
       if (d.mode === v) return
+      if (v === 'demo') intake.leave()
       d.mode = v
       d.instant = v === 'demo'
       d.date = d.instant ? day(1) : nextDay(d.clock)
@@ -861,6 +881,7 @@ async function handle(act, v, el) {
       break
     case 'hall':
       d.hall = v
+      intake.onChange()
       d.priority = [...state.settings.priorities[v]]
       preserveBooking()
       break
@@ -893,12 +914,19 @@ async function handle(act, v, el) {
       break
     }
     case 'check-key': {
-      if (!$('#key').value.trim()) throw Error('请先输入 wxkey。')
+      if (!intake.imported() && !$('#key')?.value.trim()) throw Error('请先输入 wxkey。')
       confirmBox(
         '只读验证凭据',
-        notice('将使用当前凭据查询该场馆明天的场地，不会提交订单。只有平台允许时才继续。'),
+        notice(
+          '仅通过原平台 HTTPS 查询' + hallName(d.hall) + '明天的场地，不会提交订单。只有平台允许时才继续。',
+        ),
         '开始验证',
         async () => {
+          if (intake.imported()) {
+            closeModal()
+            await intake.verify()
+            return
+          }
           const res = await api('check', { hall: d.hall, wxkey: $('#key').value, confirm_live: true })
           closeModal()
           toast(res.message)
@@ -1184,6 +1212,7 @@ document.addEventListener('change', async (e) => {
   if (id === 'policy') draft.policy = value
   if (id === 'book-date' || id === 'book-clock') {
     draft[id === 'book-date' ? 'date' : 'clock'] = value
+    if (id === 'book-date' && intake.imported()) intake.onChange()
     $('#summary').innerHTML = summary()
   }
   if (id === 'restore-file') {
@@ -1231,6 +1260,8 @@ document.addEventListener('change', async (e) => {
 async function init() {
   try {
     meta = await api('meta')
+    await api('links/forget', { reset: true })
+    intake ??= linkDesk({ api, meta, day, draft: () => draft, button, ib, esc, modal, toast, token })
     await refresh(true)
     go('home')
     document.body.dataset.ready = 'true'

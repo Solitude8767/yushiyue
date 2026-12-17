@@ -65,6 +65,66 @@ def test_resume_after_expiry_between_operations(engine, monkeypatch, when):
         assert sent == [(first, 2)]
 
 
+@pytest.mark.parametrize(
+    "scene,advance,expected",
+    [
+        ("no_stock", 0.002, "empty"),
+        ("normal", 0.002, "interrupted"),
+        ("no_stock", 600, "interrupted"),
+    ],
+)
+def test_late_table_does_not_trigger_send(engine, monkeypatch, scene, advance, expected):
+    # A few ms across the cutoff can be a normal empty poll. A delayed target
+    # or a wake after a clock jump is not evidence that the target was empty.
+    current = now()
+    monkeypatch.setattr(engine_module, "now", lambda: current)
+    sent = []
+
+    class LateTable(DemoProvider):
+        def query(self):
+            nonlocal current
+            current += timedelta(seconds=engine.demo_timing[1] + advance)
+            return super().query()
+
+        def submit(self, slot, court):
+            sent.append((slot, court))
+            return "ok"
+
+    engine.make_client = LateTable
+    (j,) = done(engine, engine.create(data(scenario=scene)))
+    assert not sent and not j["attempts"]
+    assert j["status"] == expected
+
+
+@pytest.mark.parametrize("step", ["querying", "submitting"])
+def test_no_network_after_deadline_during_save(engine, monkeypatch, step):
+    current = now()
+    monkeypatch.setattr(engine_module, "now", lambda: current)
+    seen = []
+    save = engine.store.save
+
+    def save_and_resume(jobs, *args, **kwargs):
+        nonlocal current
+        save(jobs, *args, **kwargs)
+        if jobs[0]["status"] == step:
+            current += timedelta(minutes=10)
+
+    class Tracked(DemoProvider):
+        def query(self):
+            seen.append("read")
+            return super().query()
+
+        def submit(self, slot, court):
+            seen.append("submit")
+            return "ok"
+
+    engine.make_client = Tracked
+    monkeypatch.setattr(engine.store, "save", save_and_resume)
+    (j,) = done(engine, engine.create(data()))
+    assert seen == ([] if step == "querying" else ["read"])
+    assert j["status"] == "interrupted" and not j["attempts"]
+
+
 def test_query_rounds_visible_while_running(engine):
     ready, proceed = threading.Event(), threading.Event()
 

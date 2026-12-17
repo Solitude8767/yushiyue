@@ -1,0 +1,2 @@
+{"version": "7.0.0", "native_link_module": false, "encoded": "matches", "literal": "rejected", "mixed_case_duplicate": "matches", "missing": "rejected"}
+{"version": "7.1.0", "native_link_module": true, "encoded": "matches", "literal": "matches", "mixed_case_duplicate": "rejected", "missing": "rejected"}

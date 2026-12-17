@@ -1,0 +1,6 @@
+version 7.0.0 native one-shot present: False
+typical accepted correct: True
+literal + rejected: 请检查 wxkey，不能包含空格或其他链接参数。
+no key rejected: 链接中应有且仅有一个 wxkey。
+mixed duplicates accepted correct: False
+nonspecific pasted text rejected: 链接中应有且仅有一个 wxkey。

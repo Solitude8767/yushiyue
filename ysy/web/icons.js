@@ -1,5 +1,9 @@
 // Local, hand-drawn stroke icons; no remote fonts or assets.
 const paths = {
+  key: 'M13.6 11.1a5.6 5.6 0 1 0-3.8-3.8L2 15v5h5v-3h3v-3l3.6-2.9Z M17 6h.01',
+  link: 'M9 15l6-6M7.6 10.5l-3.3 3.3a4.5 4.5 0 0 0 6.4 6.4l3.4-3.4M16.5 13.5l3.2-3.3a4.5 4.5 0 0 0-6.4-6.4L10 7.2',
+  clipboard:
+    'M8 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3 M8 3h8v4H8z M8 12h8M8 16h5',
   home: 'M3 4h7v7H3z M14 4h7v4h-7z M3 15h7v5H3z M14 12h7v8h-7z',
   add: 'M5 12h14 M12 5v14',
   calendar:

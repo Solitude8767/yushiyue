@@ -1,13 +1,17 @@
 {
   "name": "yushiyue-desktop-ui-checks",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "private": true,
   "description": "Optional local UI checks only. The Windows client does not need Node.js.",
   "scripts": {
     "test": "node tools/ui_smoke.cjs",
     "format:check": "prettier --check ysy/web/*.js ysy/web/*.css ysy/web/*.html tools/ui_smoke.cjs"
   },
-  "prettier": {"singleQuote": true, "semi": false, "printWidth": 110},
+  "prettier": {
+    "singleQuote": true,
+    "semi": false,
+    "printWidth": 110
+  },
   "devDependencies": {
     "playwright-core": "1.66.0",
     "prettier": "3.10.3"

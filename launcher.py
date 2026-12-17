@@ -23,7 +23,7 @@ def self_test(store, file):
 
     import requests
 
-    from ysy.model import SLOTS, now
+    from ysy.model import HOST, SLOTS, now
     from ysy.webapp import make_app
 
     def offline(*args, **kwargs):
@@ -40,6 +40,7 @@ def self_test(store, file):
             "/ui/style.css",
             "/ui/icons.js",
             "/ui/app.js",
+            "/ui/intake.js",
             "/ui/badminton_avatar.ico",
             "/api/meta",
         ]:
@@ -68,6 +69,16 @@ def self_test(store, file):
             c.post(f"/api/tasks/{key}/resolve", json={"confirmed": False}).json["status"] == "failed"
         )
         checks["settings"] = c.post("/api/restore", json=c.get("/api/backup").json).status_code == 200
+        link = f"https://{HOST}/weixinordernewv7.aspx?lxbh=A&wxkey=TEST_ONLY_LINK%2Babc"
+        r = c.post("/api/links/open", json=dict(action="paste", confirm_import=True, link=link))
+        checks["link"] = r.status_code == 200 and r.json["state"] == "ready" and r.json["hall"] == "A"
+        checks["no_echo"] = all(
+            "TEST_ONLY_LINK" not in raw
+            for raw in [r.text, c.get("/api/state").text, c.get("/api/backup").text]
+        )
+        token = {"ticket": r.json["ticket"]}
+        c.post("/api/links/forget", json=token)
+        checks["receipt_cleared"] = c.post("/api/links/status", json=token).status_code == 410
     finally:
         engine.shutdown()
     result = {"version": VERSION, "ok": all(checks.values()), "checks": checks}

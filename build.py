@@ -42,7 +42,15 @@ def main():
         p.error("请使用 64 位 Python")
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    expected = {"index.html", "icons.js", "app.js", "style.css", "badminton_avatar.ico", "brand.mp4"}
+    expected = {
+        "index.html",
+        "icons.js",
+        "app.js",
+        "intake.js",
+        "style.css",
+        "badminton_avatar.ico",
+        "brand.mp4",
+    }
     if set(f.name for f in WEB.iterdir()) != expected:
         raise RuntimeError("静态资源清单发生变化，请先检查发布边界。")
     with tempfile.TemporaryDirectory(prefix="yu-build-", ignore_cleanup_errors=True) as folder:
@@ -100,8 +108,13 @@ def main():
         archive = CArchiveReader(str(exe))
         pyz = next(n for n in archive.toc if n.lower().endswith(".pyz"))
         names = set(archive.toc) | set(archive.open_embedded_archive(pyz).toc)
-        if "ysy.engine" not in names:
-            raise RuntimeError("未找到预约引擎")
+        if not {"ysy.engine", "ysy.intake", "ysy.clipboard"} <= names:
+            raise RuntimeError("未找到完整预约引擎与链接接收组件")
+        embedded = {n.replace(chr(92), "/"): n for n in archive.toc}
+        for filename in expected:
+            data = archive.extract(embedded["ysy/web/" + filename])
+            if data != (WEB / filename).read_bytes():
+                raise RuntimeError("内置网页资源不一致：" + filename)
         for component in (
             "license_tool",
             "license_guard",

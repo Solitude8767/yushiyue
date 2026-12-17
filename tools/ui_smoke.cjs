@@ -40,7 +40,7 @@ const shot = async (selector, name) =>
   page
     .locator(selector)
     .first()
-    .screenshot({ path: path.join(dir, name + '.png') })
+    .screenshot({ path: path.join(dir, name + '.png'), animations: 'disabled' })
 const modalOK = () => page.locator('dialog [data-act=confirm]').click()
 async function download(act, file) {
   const [d] = await Promise.all([page.waitForEvent('download'), click(act)])
@@ -82,8 +82,16 @@ async function inspect(tag) {
   page = await context.newPage()
   page.setDefaultTimeout(7500)
   page.on('pageerror', (ex) => errors.push(ex.message))
+  let expectedDenial = false
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text())
+    if (msg.type() !== 'error') return
+    if (
+      expectedDenial &&
+      msg.location().url === new URL('/api/check', base).href &&
+      msg.text().includes('422')
+    )
+      return
+    errors.push(msg.text())
   })
   // A bad first response must not leave the desktop at an unrecoverable loading screen.
   await page.route(
@@ -265,6 +273,172 @@ async function inspect(tag) {
   await modalOK()
   await page.waitForSelector('.empty')
   ok('clear local logs & demo history')
+  await click('theme')
+  await page.waitForSelector('html[data-theme=light]')
+  const linkButton = async (v) => {
+    await click('intake', v)
+    if (v === 'next') await page.waitForSelector('.intake-status.listening')
+    if (v === 'forget') await page.waitForSelector('#key')
+  }
+  const waitForText = async (text) => {
+    try {
+      await page.waitForFunction(
+        (str) => document.querySelector('#intake-panel')?.textContent.includes(str),
+        text,
+      )
+    } catch {
+      throw Error(
+        'Missing receipt state: ' +
+          text +
+          '; observed: ' +
+          (await page.locator('#intake-panel').textContent())?.replace(/\s+/g, ' ').slice(0, 220),
+      )
+    }
+  }
+  const copy = (kind) => app.stdin.write(kind + '\n')
+  const checks = []
+  let newTasks = 0
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (path === '/api/tasks') newTasks++
+    if (path === '/api/check') checks.push(r.postDataJSON())
+    if ((r.postData() || '').includes('OFFLINE_SAMPLE'))
+      errors.push('raw value unexpectedly left the desktop adapter')
+  })
+  await go('home')
+  await click('wechat')
+  await page.waitForSelector('#intake-panel [data-value=next]')
+  assert.equal(await page.locator('#intake-auto').isChecked(), false)
+  await shot('#intake-panel', 'link-start')
+  await linkButton('guide')
+  assert.match(await page.textContent('dialog'), /副馆羽毛球/)
+  await shot('dialog', 'link-guide')
+  await click('dismiss')
+  await linkButton('next')
+  await page.waitForSelector('.intake-status.listening')
+  await shot('#intake-panel', 'link-wait')
+  copy('link')
+  await waitForText('已识别')
+  await shot('#intake-panel', 'link-recognized')
+  assert.ok(!(await page.content()).includes('OFFLINE_SAMPLE'))
+  assert.ok(!(await page.content()).includes('unrelated clipboard text'))
+  assert.equal(checks.length, 0)
+  await click('slot', '17:00-18:00')
+  await click('start')
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('只读检查'))
+  assert.equal(await page.locator('#confirm-live').count(), 0)
+  await click('check-key')
+  await click('dismiss')
+  assert.equal(checks.length, 0)
+  await click('check-key')
+  await modalOK()
+  await waitForText('只读检查通过')
+  assert.equal(checks.length, 1)
+  assert.ok(checks[0].link_ticket && !checks[0].wxkey)
+  assert.match(await page.textContent('.intake-proof'), /15 个时段/)
+  await shot('#intake-panel', 'link-verified')
+  await click('start')
+  await page.waitForSelector('#confirm-live')
+  await click('dismiss')
+  ok('one-shot copy, no raw link, independent verification and booking consent')
+  await page.check('#intake-keep')
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#intake-keep')?.checked && !document.querySelector('#intake-keep')?.disabled,
+  )
+  await go('home')
+  await click('wechat')
+  await waitForText('只读检查通过')
+  await click('hall', 'Y')
+  await waitForText('需要重新检查')
+  await waitForText('不更改预约')
+  await click('check-key')
+  await modalOK()
+  await waitForText('只读检查通过')
+  assert.equal(checks[1].hall, 'Y')
+  await linkButton('forget')
+  await page.waitForSelector('#key')
+  ok('explicit session reuse, change of hall requires new check, immediate clear')
+  await linkButton('next')
+  copy('missing')
+  await waitForText('此页没有 wxkey')
+  await shot('#intake-panel', 'link-missing')
+  copy('link')
+  await page.waitForTimeout(650)
+  assert.equal(await page.locator('#key').count(), 1)
+  await linkButton('current')
+  await waitForText('已识别')
+  await linkButton('forget')
+  await linkButton('next')
+  await linkButton('forget')
+  copy('other')
+  await page.waitForTimeout(550)
+  assert.equal(await page.locator('.intake-error').count(), 0)
+  ok('missing-key guidance, manual current copy, cancellation')
+  await page.check('#intake-auto')
+  await linkButton('next')
+  expectedDenial = true
+  const refusal = page.waitForResponse((r) => r.url() === new URL('/api/check', base).href)
+  copy('denied')
+  await waitForText('平台拒绝查询')
+  assert.equal((await refusal).status(), 422)
+  expectedDenial = false
+  assert.equal(await page.locator('#intake-keep').count(), 0)
+  await linkButton('forget')
+  await page.check('#intake-auto')
+  await linkButton('next')
+  copy('intro')
+  await waitForText('只读检查通过')
+  assert.equal(checks.length, 4)
+  assert.equal(newTasks, 0)
+  assert.ok(checks.every((x) => x.confirm_live && x.link_ticket && !x.wxkey))
+  ok('opt-in read-only query, error is not success, early link and no orders')
+  for (const width of [1360, 1120, 980, 940, 820, 700, 480, 390]) {
+    await page.setViewportSize({ width, height: 760 })
+    await inspect('intake-' + width)
+  }
+  await page.setViewportSize({ width: 1360, height: 840 })
+  await click('mode', 'demo')
+  await click('mode', 'live')
+  await page.waitForSelector('#key')
+  await click('theme')
+  await page.waitForSelector('html[data-theme=dark]')
+  await shot('#intake-panel', 'link-dark')
+  await page.locator('#key').evaluate((el) => {
+    const transfer = new DataTransfer()
+    transfer.setData(
+      'text/plain',
+      'https://26501.koksoft.com/weixinordernewv7.aspx?lxbh=G&wxkey=USER_PASTE_TEST',
+    )
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }),
+    )
+  })
+  await waitForText('已识别')
+  assert.ok(!(await page.content()).includes('USER_PASTE_TEST'))
+  assert.equal(checks.length, 4)
+  assert.match(await page.textContent('.intake-proof'), /古镇口 G/)
+  await linkButton('forget')
+  ok('user paste fallback in a synthetic clipboard event, no network')
+  await page.check('#intake-auto')
+  await linkButton('next')
+  copy('stale')
+  await waitForText('链接日期已过')
+  await page.waitForTimeout(350)
+  assert.equal(checks.length, 4)
+  await page.reload()
+  await page.waitForSelector('body[data-ready=true]')
+  await click('wechat')
+  await page.waitForSelector('#key')
+  await linkButton('next')
+  copy('link')
+  await waitForText('已识别')
+  await linkButton('forget')
+  assert.equal(newTasks, 0)
+  ok('stale link does not auto-check; refresh discards handle and can receive anew')
+  await click('theme')
+  await go('home')
+  ok('reset on mode change, layout in 8 widths, dark and light modes')
   assert.deepEqual(errors, [])
 })()
   .catch((e) => {

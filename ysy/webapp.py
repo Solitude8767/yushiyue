@@ -13,6 +13,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.serving import WSGIRequestHandler, make_server
 
 from . import VERSION, updates
+from .intake import LinkInbox
 from .model import ACTIVE, DEFAULT, HALLS, SCENARIOS, SLOTS, STATUS, Problem, check, enum, now, obj
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -30,7 +31,8 @@ def table(rows):
     return Response("\ufeff" + stream.getvalue(), content_type="text/csv; charset=utf-8")
 
 
-def make_app(engine, secret, origin, desktop=None):
+def make_app(engine, secret, origin, desktop=None, inbox=None):
+    inbox = inbox if inbox is not None else LinkInbox()
     app = Flask("yushiyue", static_folder=None)
     app.json.sort_keys = False
     app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
@@ -90,7 +92,8 @@ def make_app(engine, secret, origin, desktop=None):
     @app.get("/ui/<name>")
     def static_resource(name):
         check(
-            name in ("style.css", "app.js", "icons.js", "brand.mp4", "badminton_avatar.ico"),
+            name
+            in ("style.css", "app.js", "intake.js", "icons.js", "brand.mp4", "badminton_avatar.ico"),
             "资源不存在。",
             404,
         )
@@ -107,6 +110,8 @@ def make_app(engine, secret, origin, desktop=None):
             scenarios=SCENARIOS,
             defaults=DEFAULT,
             desktop=bool(desktop),
+            receive_link=inbox.source is not None,
+            receive_seconds=inbox.wait,
             release=updates.RELEASE_PAGE,
             directory=str(store.root),
         )
@@ -119,13 +124,38 @@ def make_app(engine, secret, origin, desktop=None):
                 data.update(jobs=store.jobs(), settings=store.preferences(), templates=store.templates())
         return jsonify(data)
 
+    @app.post("/api/links/open")
+    def open_link():
+        check(not engine.closing, "程序正在退出。", 409)
+        return jsonify(inbox.begin(request.json))
+
+    @app.post("/api/links/status")
+    def link_status():
+        return jsonify(inbox.status(request.json.get("ticket")))
+
+    @app.post("/api/links/forget")
+    def forget_link():
+        if request.json.get("reset") is True:
+            inbox.reset()
+        else:
+            inbox.forget(request.json.get("ticket"))
+        return jsonify(ok=True)
+
+    @app.post("/api/links/reuse")
+    def reuse_link():
+        return jsonify(inbox.retain(request.json.get("ticket"), request.json.get("keep")))
+
     @app.post("/api/tasks")
     def create():
+        if "link_ticket" in request.json:
+            return jsonify(inbox.book(request.json["link_ticket"], request.json, engine.create)), 201
         return jsonify(engine.create(request.json)), 201
 
     @app.post("/api/check")
     def validate():
-        return jsonify(message=engine.check_key(request.json))
+        if "link_ticket" in request.json:
+            return jsonify(inbox.verify(request.json["link_ticket"], request.json, engine.check_key))
+        return jsonify(engine.check_key(request.json))
 
     @app.post("/api/tasks/<key>/stop")
     def stop(key):
@@ -257,9 +287,10 @@ def make_app(engine, secret, origin, desktop=None):
 
 
 class Host:
-    def __init__(self, engine, desktop=None):
+    def __init__(self, engine, desktop=None, inbox=None):
         self.secret = secrets.token_urlsafe(32)
-        self.app = make_app(engine, self.secret, lambda: self.origin, desktop)
+        self.inbox = inbox if inbox is not None else LinkInbox()
+        self.app = make_app(engine, self.secret, lambda: self.origin, desktop, self.inbox)
         self.server = make_server("127.0.0.1", 0, self.app, threaded=True, request_handler=QuietHandler)
         self.origin = f"http://127.0.0.1:{self.server.server_port}"
         self.url = self.origin + "/#" + self.secret
@@ -272,6 +303,7 @@ class Host:
         return self.url
 
     def close(self):
+        self.inbox.close()
         if self.thread.is_alive():
             self.server.shutdown()
             self.thread.join(3)

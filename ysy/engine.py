@@ -96,10 +96,15 @@ class Engine:
         cfg = {"mode": "live", "hall": hall, "date": (now().date() + timedelta(days=1)).isoformat()}
         check(self.check_lock.acquire(False), "已有凭据检查在进行。", 409)
         try:
-            validate_key(self.make_client(cfg, key, self.store.preferences()))
+            count = validate_key(self.make_client(cfg, key, self.store.preferences()))
         finally:
             self.check_lock.release()
-        return "已读取场地信息。通过查询不保证有权提交或未来仍有效。"
+        return {
+            "message": f"已读取{HALLS[hall]}明天的 {count} 个时段。只读检查不代表已预约或将来仍有效。",
+            "hall": hall,
+            "date": cfg["date"],
+            "slots": count,
+        }
 
     def create(self, payload):
         settings = self.store.preferences()
@@ -273,11 +278,13 @@ class Engine:
         wall_end = (now() if first["instant"] else run) + timedelta(seconds=limit)
         if demo:
             self._pause(b, min(interval, 0.35))
+
+        def in_window():
+            return time.monotonic() < until and now() < wall_end
+
         last_failed = False
-        while self._remaining(b) and time.monotonic() < until:
-            if now() >= wall_end:
-                self._end_all(b, "interrupted", "已超过执行窗口，未补发后续请求。")
-                return
+        table = None
+        while self._remaining(b) and in_window():
             if first["date"] <= now().date().isoformat():
                 self._end_all(b, "failed", "目标日期已到，未补发过期任务。")
                 return
@@ -293,8 +300,13 @@ class Engine:
                 if unchanged:
                     self.store.save(unchanged)  # 更新可见轮次，不重复堆积同一条日志。
             try:
-                table = b.feed.fetch(b.client, interval, lambda: not self._remaining(b))
-                last_failed = False
+                # 保存记录、争用共享查询锁期间也可能休眠，进入请求前再检查一次。
+                fresh = b.feed.fetch(
+                    b.client, interval, lambda: not self._remaining(b) or not in_window()
+                )
+                if fresh is None:
+                    break
+                table, last_failed = fresh, False
             except QueryError as err:
                 if not err.retry:
                     self._end_all(b, "failed", str(err))
@@ -306,25 +318,33 @@ class Engine:
             else:
                 for j in self._remaining(b):
                     self._handle(b, j, table, until, wall_end)
-                if now() >= wall_end or time.monotonic() >= until:
-                    self._end_all(b, "interrupted", "查询或提交已超出执行窗口，未补发后续请求。")
-                    return
+            if not in_window():
+                break
             self._pause(b, max(0, min(interval, until - time.monotonic())))
         with self.lock:
+            # 仅区分结束原因，不延长发送期限：空表在截止边界返回属于自然结束；
+            # 未查到表、错过可提交候选或明显越过截止时刻不能当作“目标无场”。
+            overrun = max(time.monotonic() - until, (now() - wall_end).total_seconds())
             for j in self._remaining(b):
                 if last_failed:
                     self._finish(j, "failed", "等待结束，查询仍不可用。")
+                elif table is None or overrun >= 1 or self._candidates(j, table):
+                    self._finish(j, "interrupted", "已超过执行窗口，未补发后续请求。")
                 elif j["attempts"]:
                     self._finish(j, "failed", "等待结束，未达到申请数量。")
                 else:
                     self._finish(j, "empty", "等待结束，没有满足条件的目标场地。")
 
-    def _handle(self, b, j, table, until, wall_end):
+    @staticmethod
+    def _candidates(j, table):
         tried = {x["court"] for x in j["attempts"]}
         candidates = [c for c in j["priority"] if c in table.get(j["slot"], ()) and c not in tried]
         if j["policy"] == "enough" and len(candidates) < j["need"] - len(j["success"]):
-            return
-        for court in candidates:
+            return []
+        return candidates
+
+    def _handle(self, b, j, table, until, wall_end):
+        for court in self._candidates(j, table):
             with self.lock:
                 if j["status"] != "querying" or time.monotonic() >= until:
                     return
@@ -334,6 +354,16 @@ class Engine:
                 item = {"court": court, "result": "pending", "ts": stamp()}
                 j["attempts"].append(item)
                 self._set(j, "submitting", f"提交 {court} 号场前已记录意图。")
+                current = now()
+                if (
+                    time.monotonic() >= until
+                    or current >= wall_end
+                    or j["date"] <= current.date().isoformat()
+                ):
+                    # 仍未调用 submit；去掉临时意图，避免把未发送误报为回执丢失。
+                    j["attempts"].pop()
+                    self._finish(j, "interrupted", "记录期间已超过执行窗口，本次未提交。")
+                    return
             try:
                 result = b.client.submit(j["slot"], court)
             except Exception:

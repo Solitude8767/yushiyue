@@ -13,7 +13,9 @@ from ctypes import wintypes
 from pathlib import Path
 
 from . import VERSION
+from .clipboard import VenueClipboard
 from .engine import Engine
+from .intake import LinkInbox
 from .model import Problem, check
 from .updates import RELEASE_PAGE
 from .webapp import WEB, Host
@@ -244,7 +246,40 @@ class Desktop:
 
         webview.settings["ALLOW_DOWNLOADS"] = True
         webview.settings["ALLOW_FILE_URLS"] = False
-        host = Host(self.engine, self)
+        try:
+            # Loading the adapter alone does not inspect the clipboard.
+            source = VenueClipboard() if os.name == "nt" else None
+        except AttributeError, OSError:
+            source = None
+        if probe:
+            # A synthetic reader is the only source used by the hidden-window check.
+            # No access to clipboard or platform even if the UI changes in future.
+            import requests
+
+            from .model import HOST, venue_link
+
+            def offline(*_args, **_kwargs):
+                raise RuntimeError("联网在窗口检查中禁用。")
+
+            requests.sessions.Session.request = offline
+
+            class TestCopy:
+                number = 10
+                calls = 0
+
+                def sequence(self):
+                    return self.number
+
+                def receive(self, expected):
+                    self.calls += 1
+                    return venue_link(
+                        f"https://{HOST}/weixinordernewv7.aspx?lxbh=A&wxkey=FAKE_LINK_ONLY%2B"
+                    )
+
+            native_available = source is not None
+            source = TestCopy()
+
+        host = Host(self.engine, self, LinkInbox(source))
         url = host.start()
         results = {"version": VERSION, "ok": False}
         try:
@@ -297,6 +332,46 @@ class Desktop:
                     results["media_controls"] = self.window.evaluate_js(
                         "!!document.querySelector('dialog[open] video[controls]')"
                     )
+                    self.window.evaluate_js("document.querySelector('[data-act=dismiss]').click()")
+                    self.window.evaluate_js(
+                        "document.querySelector('[data-act=go][data-value=home]').click()"
+                    )
+                    self.window.evaluate_js("document.querySelector('[data-act=wechat]').click()")
+                    self.window.evaluate_js(
+                        "document.querySelector('[data-act=intake][data-value=next]').click()"
+                    )
+
+                    def wait_for(selector):
+                        for _ in range(90):
+                            if self.window.evaluate_js(
+                                "!!document.querySelector(" + json.dumps(selector) + ")"
+                            ):
+                                return
+                            time.sleep(0.12)
+                        raise TimeoutError()
+
+                    wait_for(".intake-status.listening")
+                    results["link_adapter_loaded"] = native_available
+                    results["ignores_previous"] = source.calls == 0
+                    source.number += 1
+                    wait_for(".intake-status.imported")
+                    results["one_copy"] = bool(
+                        source.calls == 1
+                        and host.inbox.link
+                        and host.inbox.link.key == "FAKE_LINK_ONLY+"
+                    )
+                    results["link_not_displayed"] = self.window.evaluate_js(
+                        "!document.body.innerHTML.includes('FAKE_LINK_ONLY')"
+                    )
+                    self.window.evaluate_js(
+                        "document.querySelector('[data-act=intake][data-value=forget]').click()"
+                    )
+                    wait_for("#key")
+                    for _ in range(30):
+                        if host.inbox.link is None:
+                            break
+                        time.sleep(0.1)
+                    results["link_cleared"] = host.inbox.link is None
                     self.window.evaluate_js("window.yuClose()")
                     results["close_dialog"] = self.window.evaluate_js(
                         "!!document.querySelector('dialog[open] [data-act=quit]')"
@@ -307,6 +382,11 @@ class Desktop:
                         and results["receipt"]
                         and results["close_dialog"]
                         and results["media_controls"]
+                        and results["link_adapter_loaded"]
+                        and results["ignores_previous"]
+                        and results["one_copy"]
+                        and results["link_not_displayed"]
+                        and results["link_cleared"]
                     )
                 except Exception as error:
                     results["error_type"] = type(error).__name__

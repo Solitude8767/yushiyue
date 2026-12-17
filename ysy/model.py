@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 CN = timezone(timedelta(hours=8))
 HALLS = {"A": "副馆 A", "Y": "主馆 Y", "G": "古镇口 G"}
@@ -108,28 +109,87 @@ def options(data):
     }
 
 
+@dataclass(frozen=True)
+class VenueLink:
+    """Never serialize a link. Only the validated, non-secret fields can leave this module."""
+
+    key: str = field(repr=False)
+    hall: str = ""
+    day: str = ""
+    order_page: bool = False
+
+
+def _key_string(value):
+    check(
+        re.fullmatch(r"[A-Za-z0-9._~+/=%:-]{1,2048}", value),
+        "请检查 wxkey，不能包含空格或其他链接参数。",
+    )
+    return value
+
+
+def _key_query(query):
+    # A wxkey is opaque: '+' can itself be part of it. Decode % escapes once, never
+    # interpret a nested redirect URL, and reject ambiguous duplicates after decoding.
+    check(
+        len(query) <= 8192 and not re.search(r"%(?![0-9a-fA-F]{2})", query),
+        "链接编码不完整，请重新复制。",
+    )
+    try:
+        pairs = parse_qsl(
+            query.replace("&amp;", "&").replace("+", "%2B"),
+            keep_blank_values=True,
+            errors="strict",
+            max_num_fields=80,
+        )
+    except ValueError:
+        raise Problem("预约链接参数不完整，请重新复制。") from None
+    keys = [v for k, v in pairs if k.lower() == "wxkey"]
+    check(keys and any(keys), "此页没有 wxkey。请进入副馆羽毛球，选较晚的日期，点「预定」后再复制。")
+    check(len(keys) == 1, "链接里有多个 wxkey，已停止。请仅复制一个预约页面。")
+    key = _key_string(keys[0])
+    halls = [v.upper() for k, v in pairs if k.lower() == "lxbh"]
+    days = [v for k, v in pairs if k.lower() == "orderdate"]
+    hall = halls[0] if len(halls) == 1 and halls[0] in HALLS else ""
+    day = ""
+    if len(days) == 1 and re.fullmatch(r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}", days[0]):
+        try:
+            day = date(*map(int, days[0].split("-"))).isoformat()
+        except ValueError:
+            pass
+    return key, hall, day
+
+
+def venue_link(text):
+    """Only import direct links for this venue. Never open or follow the copied URL."""
+    check(type(text) is str and 0 < len(text) <= 8192, "请复制完整的场馆预约链接。")
+    text = text.strip().lstrip("\ufeff").strip()
+    check(not re.search(r"[\s\x00-\x1f\x7f\\]", text), "请只复制一条完整的场馆链接。")
+    check(len(re.findall(r"https?://", text, re.I)) == 1, "请复制一条场馆原始链接，不接收跳转链接。")
+    try:
+        url = urlsplit(text)
+        trusted = url.scheme in ("http", "https") and url.netloc.lower() in (
+            HOST,
+            HOST + (":443" if url.scheme == "https" else ":80"),
+        )
+    except ValueError:
+        raise Problem("预约链接格式有误。") from None
+    check(trusted, "这不是本馆的预约链接。请在中国石油大学体育馆公众号中复制。")
+    check(
+        not url.fragment or url.fragment.lower() in ("wechat_redirect", "wechat", "/"),
+        "请复制原始场馆链接，不要附加其他页面参数。",
+    )
+    key, hall, day = _key_query(url.query)
+    return VenueLink(key, hall, day, url.path.lower().rstrip("/").endswith("/weixinordernewv7.aspx"))
+
+
 def wxkey(raw):
     check(type(raw) is str and 0 < len(raw.strip()) <= 8192, "请输入 wxkey 或完整预约链接。")
     raw = raw.strip()
-    try:
-        is_link = "://" in raw
-        if is_link:
-            url = urlsplit(raw)
-            check(
-                url.scheme in ("https", "http") and url.hostname == HOST,
-                "请粘贴原预约平台的有效链接，或直接输入 wxkey。",
-            )
-            raw = url.query
-        if is_link or raw.startswith("?") or "wxkey=" in raw:
-            values = parse_qs(raw.lstrip("?"), keep_blank_values=True).get("wxkey", [])
-            check(len(values) == 1, "链接中应有且仅有一个 wxkey。")
-            raw = values[0].strip()
-    except ValueError:
-        raise Problem("预约链接格式有误。") from None
-    check(
-        re.fullmatch(r"[A-Za-z0-9._~+/=%:-]{1,2048}", raw), "请检查 wxkey，不能包含空格或其他链接参数。"
-    )
-    return raw
+    if "://" in raw:
+        return venue_link(raw).key
+    if raw.startswith("?") or "wxkey=" in raw.lower() or "&" in raw:
+        return _key_query(raw.lstrip("?"))[0]
+    return _key_string(raw)
 
 
 def clock(value):
