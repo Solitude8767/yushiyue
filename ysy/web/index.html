@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>羽时约 · 场地预约</title>
+  <link rel="icon" href="/ui/badminton_avatar.ico">
+  <link rel="stylesheet" href="/ui/style.css">
+  <script type="module" src="/ui/app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" aria-label="侧边栏"></aside>
+    <section class="workspace">
+      <header id="header"></header>
+      <main id="main" tabindex="-1">
+        <div class="loading" role="status">正在连接羽时约…</div>
+      </main>
+    </section>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <input id="restore-file" type="file" accept=".json,application/json" hidden>
+</body>
+</html>

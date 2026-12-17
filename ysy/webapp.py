@@ -188,6 +188,11 @@ def make_app(engine, secret, origin, desktop=None):
         for j in store.jobs():
             if mode != "all" and mode != j["mode"]:
                 continue
+            if any(
+                request.args.get(field, "all") not in ("all", "", j[field])
+                for field in ("date", "hall", "status")
+            ):
+                continue
             rows.append(
                 [
                     j["id"],
