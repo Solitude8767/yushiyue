@@ -23,8 +23,11 @@ def test_prepared_requests_and_receipt_loss(api, engine, monkeypatch, lost):
     def send(_, req, **kw):
         calls.append(req.method)
         url = urlsplit(req.url)
-        assert url.scheme == "https" and kw["allow_redirects"] is False
+        assert url.scheme == "http" and kw["allow_redirects"] is False
         assert kw.get("verify") is not False
+        assert url.hostname == "26501.koksoft.com"
+        assert not kw.get("proxies")
+        assert "no-store" in req.headers["Cache-Control"]
         r = requests.Response()
         r.status_code = 200
         r._content_consumed = True
@@ -35,7 +38,9 @@ def test_prepared_requests_and_receipt_loss(api, engine, monkeypatch, lost):
                 json.dumps({"rows": [{"timemc": "19:00", "endtimemc": "20:00", "c2": "i", "c1": "i"}]}),
             ]
         elif req.method == "POST":
-            assert key not in req.headers["Referer"]
+            assert req.headers["Origin"] == "http://26501.koksoft.com"
+            assert req.headers["Referer"].startswith("http://26501.koksoft.com/weixinordernewv7.aspx?")
+            assert key not in req.headers["Referer"] and "wxkey" not in req.headers["Referer"]
             form = parse_qs(req.body)
             assert form["wxkey"] == [key]
             assert json.loads(form["searchparam"][0])["cdstring"] == "A:2,19:00-20:00;"
@@ -50,7 +55,10 @@ def test_prepared_requests_and_receipt_loss(api, engine, monkeypatch, lost):
     monkeypatch.setattr(requests.sessions.Session, "request", ORIGINAL_REQUEST)
     monkeypatch.setattr(requests.sessions.Session, "send", send)
     cfg = data(
-        mode="live", confirm_live=True, wxkey="https://26501.koksoft.com/?wxkey=SYNTHETIC%2BVALUE%2F%3D"
+        mode="live",
+        confirm_live=True,
+        confirm_http=True,
+        wxkey="https://26501.koksoft.com/?wxkey=SYNTHETIC%2BVALUE%2F%3D",
     )
     assert api.post("/api/check", json=cfg).status_code == 200
     (j,) = done(engine, api.post("/api/tasks", json=cfg).json)

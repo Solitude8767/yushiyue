@@ -12,7 +12,7 @@ import webbrowser
 from ctypes import wintypes
 from pathlib import Path
 
-from . import VERSION
+from . import APP_NAME, VERSION
 from .clipboard import VenueClipboard
 from .engine import Engine
 from .intake import LinkInbox
@@ -136,12 +136,12 @@ class Desktop:
                     self.ask_close()
 
                 items = pystray.Menu(
-                    pystray.MenuItem("显示羽时约", self.restore, default=True),
+                    pystray.MenuItem("显示" + APP_NAME, self.restore, default=True),
                     pystray.MenuItem("退出…", close),
                 )
                 with Image.open(WEB / "badminton_avatar.ico") as src:
                     picture = src.convert("RGBA")
-                self.icon = CheckedIcon("YuShiYue7", picture, "羽时约", items)
+                self.icon = CheckedIcon("YuShiYue7", picture, APP_NAME, items)
                 self.icon.run(ready)
             except Exception:
                 if not self.ended.is_set():
@@ -170,7 +170,7 @@ class Desktop:
                     pass
                 if (
                     ctypes.windll.user32.MessageBoxW(
-                        None, "界面暂不可用。停止任务并退出羽时约？", "羽时约", 0x34
+                        None, "界面暂不可用。停止任务并退出羽时约？", APP_NAME, 0x34
                     )
                     == 6
                 ):
@@ -273,7 +273,7 @@ class Desktop:
                 def receive(self, expected):
                     self.calls += 1
                     return venue_link(
-                        f"https://{HOST}/weixinordernewv7.aspx?lxbh=A&wxkey=FAKE_LINK_ONLY%2B"
+                        f"http://{HOST}/weixinordernewv7.aspx?lxbh=A&wxkey=FAKE_LINK_ONLY%2B"
                     )
 
             native_available = source is not None
@@ -284,7 +284,7 @@ class Desktop:
         results = {"version": VERSION, "ok": False}
         try:
             self.window = webview.create_window(
-                "羽时约",
+                APP_NAME,
                 url=url,
                 width=1360,
                 height=878,
@@ -351,6 +351,10 @@ class Desktop:
                         raise TimeoutError()
 
                     wait_for(".intake-status.listening")
+                    results["http_edition"] = self.window.evaluate_js(
+                        """document.title.includes("HTTP版") &&
+                           document.querySelector(".http-warning")?.textContent.includes("明文")"""
+                    )
                     results["link_adapter_loaded"] = native_available
                     results["ignores_previous"] = source.calls == 0
                     source.number += 1
@@ -363,6 +367,13 @@ class Desktop:
                     results["link_not_displayed"] = self.window.evaluate_js(
                         "!document.body.innerHTML.includes('FAKE_LINK_ONLY')"
                     )
+                    self.window.evaluate_js("document.querySelector('[data-act=check-key]').click()")
+                    wait_for("dialog[open] [data-act=confirm]")
+                    results["http_consent"] = self.window.evaluate_js(
+                        """document.querySelector("dialog[open]").textContent.includes("HTTP 明文") &&
+                           document.querySelector("dialog[open] [data-act=confirm]").textContent.includes("明文")"""
+                    )
+                    self.window.evaluate_js("document.querySelector('[data-act=dismiss]').click()")
                     self.window.evaluate_js(
                         "document.querySelector('[data-act=intake][data-value=forget]').click()"
                     )
@@ -387,6 +398,8 @@ class Desktop:
                         and results["one_copy"]
                         and results["link_not_displayed"]
                         and results["link_cleared"]
+                        and results["http_edition"]
+                        and results["http_consent"]
                     )
                 except Exception as error:
                     results["error_type"] = type(error).__name__

@@ -1,0 +1,98 @@
+{
+  "report": [
+    {
+      "check": "retry after initial service interruption",
+      "observed": true
+    },
+    {
+      "check": "initial dashboard with distinct HTTP edition and version",
+      "observed": true
+    },
+    {
+      "check": "Edge local video playback",
+      "observed": [
+        1924,
+        1076,
+        10.041667
+      ]
+    },
+    {
+      "check": "7 pages x 8 viewport sizes",
+      "observed": true
+    },
+    {
+      "check": "template + default + apply",
+      "observed": true
+    },
+    {
+      "check": "two slots, distinct success and partial receipts",
+      "observed": true
+    },
+    {
+      "check": "manual receipt reconciliation",
+      "observed": true
+    },
+    {
+      "check": "manual check needs explicit HTTP permission and sends only one local validation request",
+      "observed": true
+    },
+    {
+      "check": "real-mode confirmation barrier; NO real submission",
+      "observed": true
+    },
+    {
+      "check": "scheduled batch cancellation",
+      "observed": true
+    },
+    {
+      "check": "filtered CSV and counts",
+      "observed": true
+    },
+    {
+      "check": "durable settings, dark mode and backup restore",
+      "observed": true
+    },
+    {
+      "check": "legacy settings migration",
+      "observed": true
+    },
+    {
+      "check": "clear local logs & demo history",
+      "observed": true
+    },
+    {
+      "check": "one-shot copy, no raw link, independent verification and booking consent",
+      "observed": true
+    },
+    {
+      "check": "explicit session reuse, change of hall requires new check, immediate clear",
+      "observed": true
+    },
+    {
+      "check": "missing-key guidance, manual current copy, cancellation",
+      "observed": true
+    },
+    {
+      "check": "opt-in read-only query, error is not success, early link and no orders",
+      "observed": true
+    },
+    {
+      "check": "user paste fallback in a synthetic clipboard event, no network",
+      "observed": true
+    },
+    {
+      "check": "stale link does not auto-check; refresh discards handle and can receive anew",
+      "observed": true
+    },
+    {
+      "check": "reset on mode change, layout in 8 widths, dark and light modes",
+      "observed": true
+    },
+    {
+      "check": "HTTP booking opt-in payload intercepted by UI fixture before local task creation",
+      "observed": true
+    }
+  ],
+  "errors": [],
+  "ok": true
+}

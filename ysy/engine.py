@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .model import ACTIVE, HALLS, STATUS, check, enum, now, obj, plan, stamp, wxkey
+from .model import ACTIVE, HALLS, STATUS, check, check_http, enum, now, obj, plan, stamp, wxkey
 from .provider import Feed, QueryError, provider, validate_key
 
 
@@ -93,6 +93,7 @@ class Engine:
         hall = enum(obj(data).get("hall"), HALLS, "场馆")
         key = wxkey(data.get("wxkey"))
         check(data.get("confirm_live") is True, "请确认使用正式平台进行只读验证。")
+        check_http(data)
         cfg = {"mode": "live", "hall": hall, "date": (now().date() + timedelta(days=1)).isoformat()}
         check(self.check_lock.acquire(False), "已有凭据检查在进行。", 409)
         try:

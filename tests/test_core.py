@@ -251,7 +251,9 @@ def test_credentials_not_persisted_on_error(engine):
     marker = "NEVER_PERSIST_IN_DB"
     f = Fake([requests.ConnectionError(marker)])
     engine.make_client = lambda *_: f
-    (j,) = done(engine, engine.create(data(mode="live", wxkey=marker, confirm_live=True)))
+    (j,) = done(
+        engine, engine.create(data(mode="live", wxkey=marker, confirm_live=True, confirm_http=True))
+    )
     assert j["status"] == "failed"
     assert marker not in json.dumps([engine.store.jobs(), engine.store.logs(), engine.store.backup()])
     for path in engine.store.root.glob("*sqlite3*"):
@@ -269,7 +271,7 @@ def test_live_cache_same_account(engine):
 
     f = Fake([query])
     engine.make_client = lambda *_: f
-    req = data(mode="live", wxkey="UNIT", confirm_live=True)
+    req = data(mode="live", wxkey="UNIT", confirm_live=True, confirm_http=True)
     a = engine.create(req)
     assert started.wait(1)
     b = engine.create({**req, "order": {OTHER: 1}})
@@ -324,7 +326,7 @@ def test_provider(monkeypatch):
     ]:
 
         def post(url, **kw):
-            assert url.startswith("https://") and not kw["allow_redirects"]
+            assert url == "http://26501.koksoft.com/HomefuntionV2json.aspx" and not kw["allow_redirects"]
             assert kw["data"]["wxkey"] == "demo+xyz"
             assert json.loads(kw["data"]["searchparam"])["cdstring"] == "A:1,19:00-20:00;"
             assert "wxkey" not in kw["headers"]["Referer"]

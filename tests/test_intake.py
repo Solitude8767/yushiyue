@@ -295,6 +295,10 @@ def test_link_reads_only_with_consent_and_only_checks_target(client, engine, box
     assert client.post("/api/check", json=body).status_code == 400
     assert client.post("/api/links/reuse", json={"ticket": ticket, "keep": True}).status_code == 409
     body["confirm_live"] = True
+    assert client.post("/api/check", json=body).status_code == 400
+    assert client.post("/api/tasks", json=data(mode="live", **body)).status_code == 400
+    assert box.state == "ready" and not operations
+    body["confirm_http"] = True
     assert client.post("/api/check", json={**body, "wxkey": "another"}).status_code == 400
     assert client.post("/api/tasks", json=data(mode="live", **body)).status_code == 409
     assert not operations
@@ -332,7 +336,7 @@ def test_task_uses_checked_value_never_stores_key_or_ticket(keep, client, engine
     engine.make_client = Provider
     s = client.post("/api/links/open", json=CURRENT).json
     ticket = s["ticket"]
-    params = dict(hall="A", link_ticket=ticket, confirm_live=True)
+    params = dict(hall="A", link_ticket=ticket, confirm_live=True, confirm_http=True)
     assert client.post("/api/check", json=params).status_code == 200
     assert client.post("/api/links/reuse", json={"ticket": ticket, "keep": keep}).json["keep"] is keep
     result = client.post("/api/tasks", json=data(mode="live", **params))
@@ -365,7 +369,7 @@ def test_failed_check_cannot_enable_booking(problem, client, engine, box):
 
     engine.make_client = lambda *_: Provider()
     ticket = client.post("/api/links/open", json=PASTE).json["ticket"]
-    params = dict(link_ticket=ticket, confirm_live=True, hall="A")
+    params = dict(link_ticket=ticket, confirm_live=True, confirm_http=True, hall="A")
     response = client.post("/api/check", json=params)
     assert response.status_code == (500 if problem == "unexpected" else 422)
     assert "SAMPLE" not in response.text and "SAMPLE" not in client.get("/api/logs.csv").text
@@ -386,7 +390,7 @@ def test_cancel_verification_and_reconnect_are_isolated(box):
 
     def worker():
         try:
-            box.verify(ticket, {"hall": "A", "confirm_live": True}, check_once)
+            box.verify(ticket, {"hall": "A", "confirm_live": True, "confirm_http": True}, check_once)
         except Problem as exc:
             results.append(exc.code)
 
@@ -395,7 +399,7 @@ def test_cancel_verification_and_reconnect_are_isolated(box):
     try:
         assert in_flight.wait(1)
         with pytest.raises(Problem):
-            box.verify(ticket, {"hall": "A", "confirm_live": True}, check_once)
+            box.verify(ticket, {"hall": "A", "confirm_live": True, "confirm_http": True}, check_once)
         box.forget(ticket)
         other = box.begin({**PASTE, "link": NORMAL.replace("SAMPLE", "SECOND")})
     finally:
@@ -409,14 +413,16 @@ def test_rollover_invalidates_check(box, monkeypatch):
     token = box.begin(PASTE)["ticket"]
     box.verify(
         token,
-        {"confirm_live": True, "hall": "A"},
+        {"confirm_live": True, "confirm_http": True, "hall": "A"},
         lambda *_: dict(hall="A", date=intake.tomorrow(), slots=15, message="ok"),
     )
     monkeypatch.setattr(intake, "tomorrow", lambda: "2099-01-01")
     assert box.status(token)["state"] == "ready" and not box.review
     with pytest.raises(Problem):
         box.book(
-            token, {"confirm_live": True, "hall": "A", "mode": "live"}, lambda _: pytest.fail("expired")
+            token,
+            {"confirm_live": True, "confirm_http": True, "hall": "A", "mode": "live"},
+            lambda _: pytest.fail("expired"),
         )
 
 

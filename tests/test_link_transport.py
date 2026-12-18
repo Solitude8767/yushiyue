@@ -42,7 +42,7 @@ class Source:
         "unauthorized",
         "redirect",
         "throttle",
-        "certificate",
+        "protocol_error",
         "network",
         "invalid",
         "not_bool",
@@ -60,13 +60,13 @@ def test_typed_link_only_sends_approved_query(monkeypatch, engine, response):
     def no_wire(_session, req, **kw):
         sent.append(req.method)
         url = urlsplit(req.url)
-        assert url.scheme == "https" and url.netloc == HOST and url.path == "/GetForm.aspx"
+        assert url.scheme == "http" and url.netloc == HOST and url.path == "/GetForm.aspx"
         assert kw.get("verify") is not False and kw["allow_redirects"] is False
         params = parse_qs(url.query)
         assert params["wxkey"] == ["FAKE+ONLY+VALUE/="]
         assert params["searchparam"] == ["orderdate=" + tomorrow() + "|lxbh=A"]
-        if response == "certificate":
-            raise requests.exceptions.SSLError("FAKE + private marker")
+        if response == "protocol_error":
+            raise requests.exceptions.ContentDecodingError("FAKE + private marker")
         if response == "network":
             raise requests.ReadTimeout("FAKE + private marker")
         r = requests.Response()
@@ -100,7 +100,10 @@ def test_typed_link_only_sends_approved_query(monkeypatch, engine, response):
         ticket = status["ticket"]
         info = c.post("/api/links/status", json={"ticket": ticket})
         assert info.json["state"] == "ready" and "FAKE" not in info.text
-        r = c.post("/api/check", json={"hall": "A", "confirm_live": True, "link_ticket": ticket})
+        r = c.post(
+            "/api/check",
+            json={"hall": "A", "confirm_live": True, "confirm_http": True, "link_ticket": ticket},
+        )
         assert sent == ["GET"]
         readable = response in ("ok", "full")
         assert r.status_code == (200 if readable else 422)
@@ -109,6 +112,9 @@ def test_typed_link_only_sends_approved_query(monkeypatch, engine, response):
             assert r.json["intake"]["verified"] == dict(hall="A", date=tomorrow(), slots=1)
         else:
             assert not box.review and box.state == "ready"
+            if response == "redirect":
+                assert "跳转" in r.json["error"]
+            assert "HTTPS" not in r.json["error"]
         assert all(
             "FAKE" not in c.get("/api/" + url).text
             for url in ("state", "logs.csv", "history.csv", "backup")

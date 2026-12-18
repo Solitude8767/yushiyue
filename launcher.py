@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from ysy import VERSION
+from ysy import APP_NAME, VERSION
 from ysy.desktop import Desktop, SingleInstance
 from ysy.engine import Engine
 from ysy.store import Store
@@ -20,16 +20,19 @@ from ysy.webapp import Host
 def self_test(store, file):
     """对打包后的真实文件、回执和 SQLite 做无网络自检。"""
     from datetime import timedelta
+    from urllib.parse import parse_qs, urlsplit
 
     import requests
 
-    from ysy.model import HOST, SLOTS, now
+    from ysy.model import DEFAULT, HOST, SLOTS, now
+    from ysy.provider import LiveProvider
     from ysy.webapp import make_app
 
     def offline(*args, **kwargs):
         raise RuntimeError("自检不允许外部请求。")
 
-    requests.Session.request = offline
+    # 拦截传输层：本进程只跑这次自检，所有真实发送都被禁止。
+    requests.Session.send = offline
     engine = Engine(store, demo_timing=(0.04, 0.45))
     checks = {}
     try:
@@ -69,7 +72,7 @@ def self_test(store, file):
             c.post(f"/api/tasks/{key}/resolve", json={"confirmed": False}).json["status"] == "failed"
         )
         checks["settings"] = c.post("/api/restore", json=c.get("/api/backup").json).status_code == 200
-        link = f"https://{HOST}/weixinordernewv7.aspx?lxbh=A&wxkey=TEST_ONLY_LINK%2Babc"
+        link = f"http://{HOST}/weixinordernewv7.aspx?lxbh=A&wxkey=TEST_ONLY_LINK%2Babc"
         r = c.post("/api/links/open", json=dict(action="paste", confirm_import=True, link=link))
         checks["link"] = r.status_code == 200 and r.json["state"] == "ready" and r.json["hall"] == "A"
         checks["no_echo"] = all(
@@ -77,6 +80,51 @@ def self_test(store, file):
             for raw in [r.text, c.get("/api/state").text, c.get("/api/backup").text]
         )
         token = {"ticket": r.json["ticket"]}
+        checks["http_only"] = c.get("/api/meta").json["venue_scheme"] == "http"
+        unapproved = dict(hall="A", confirm_live=True, link_ticket=token["ticket"])
+        denied = c.post("/api/check", json=unapproved)
+        checks["http_gate"] = denied.status_code == 400 and "HTTP" in denied.json["error"]
+
+        # 验证打包后实际构造的 HTTP 请求；只使用合成值，在发出前截断。
+        methods = []
+        marker = "TEST_ONLY+ABC/="
+        client = LiveProvider({"hall": "A", "date": "2099-01-02"}, marker, DEFAULT)
+
+        def capture(req, **kwargs):
+            url = urlsplit(req.url)
+            get = req.method == "GET"
+            fields = parse_qs(url.query if get else req.body)
+            if (
+                url.scheme != "http"
+                or url.netloc != HOST
+                or url.path != ("/GetForm.aspx" if get else "/HomefuntionV2json.aspx")
+                or kwargs["allow_redirects"]
+                or kwargs.get("proxies")
+                or fields.get("wxkey") != [marker]
+            ):
+                raise ValueError("协议自检未通过。")
+            if not get and (
+                req.headers.get("Origin") != "http://" + HOST
+                or not req.headers.get("Referer", "").startswith(
+                    "http://" + HOST + "/weixinordernewv7.aspx?"
+                )
+                or "wxkey" in req.headers["Referer"].lower()
+            ):
+                raise ValueError("提交来源自检未通过。")
+            methods.append(req.method)
+            row = dict(timemc="08:00", endtimemc="08:30", c2="i")
+            response = requests.Response()
+            response.status_code = 200
+            response._content = json.dumps([True, {"rows": [row]}] if get else [True]).encode()
+            response._content_consumed = True
+            return response
+
+        client.session.send = capture
+        try:
+            checks["http_query"] = client.query() == {SLOTS[0]: {2}}
+            checks["http_submit"] = client.submit(SLOTS[0], 2) == "ok" and methods == ["GET", "POST"]
+        finally:
+            client.close()
         c.post("/api/links/forget", json=token)
         checks["receipt_cleared"] = c.post("/api/links/status", json=token).status_code == 410
     finally:
@@ -92,6 +140,17 @@ def run(args, root):
         instance = SingleInstance(root)
         if not instance.first:
             instance.close()
+            if not (args.web or args.self_test or args.window_test):
+                import ctypes
+
+                ctypes.windll.user32.MessageBoxW(
+                    None,
+                    "已有羽时约在运行，已请求显示该窗口。\n\n"
+                    "如果标题没有「HTTP版」，请先确认没有等待或执行中的任务，"
+                    "在原版托盘菜单中选择「退出…」→「退出程序」，再打开 HTTP 版。仅最小化不能切换。",
+                    APP_NAME,
+                    0x40,
+                )
             return 0
     store = Store(root)
     clean = True
@@ -152,7 +211,7 @@ def main():
         ctypes.windll.user32.MessageBoxW(
             None,
             "启动失败，请检查 WebView2 运行时与本地数据目录权限。\n错误类型：" + type(error).__name__,
-            "羽时约",
+            APP_NAME,
             0x10,
         )
         return 1

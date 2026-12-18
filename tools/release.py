@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ysy import VERSION
+from ysy import APP_NAME, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,11 +31,11 @@ def main():
     out = args.destination.resolve()
     out.mkdir(parents=True, exist_ok=True)
     source = args.exe.resolve()
-    expected = "羽时约.exe"
+    expected = APP_NAME + ".exe"
     if source.name != expected:
-        raise ValueError("请选择羽时约.exe。")
+        raise ValueError(f"请选择 {expected}。")
     digest = checksum(source)
-    filename = f"YuShiYue-v{VERSION}-Windows-x64.zip"
+    filename = f"YuShiYue-v{VERSION}-HTTP-Windows-x64.zip"
     content = {
         expected: source,
         "快速使用.md": ROOT / "docs" / "快速使用.md",

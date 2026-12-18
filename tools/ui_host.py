@@ -30,7 +30,7 @@ class SyntheticClipboard:
     def receive(self, expected):
         if self.serial != expected:
             raise Problem("复制内容已经变化。")
-        url = f"https://{HOST}"
+        url = f"http://{HOST}"
         return venue_link(
             {
                 "link": f"{url}/weixinordernewv7.aspx?lxbh=A&orderdate={tomorrow()}&wxkey=OFFLINE_SAMPLE%2BEXACT%3D",
@@ -52,7 +52,7 @@ class CheckOnly:
     def query(self):
         if self.value == "OFFLINE_SAMPLE_DENIED":
             raise QueryError("演练：平台拒绝查询，请确认凭据。")
-        if self.value != "OFFLINE_SAMPLE+EXACT=":
+        if self.value not in ("OFFLINE_SAMPLE+EXACT=", "SYNTHETIC_MARKER"):
             blocked()
         return {slot: {2, 3} for slot in SLOTS}
 

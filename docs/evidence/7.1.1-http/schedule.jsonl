@@ -1,0 +1,2 @@
+{"started": "2026-12-18T08:53:22.322985+08:00", "scheduled": "2026-12-18T08:56:00+08:00"}
+{"readings": 211, "states": ["success", "stopped", "success"], "queries": 1, "elapsed_after_start": [0.487525], "messages": [["演练 · 即将启动", "古镇口 G · 08:56 启动，请保持设备唤醒。"], ["演练 · 古镇口 G", "18:00-19:00 预约成功 1/1 · 19:00-20:00 已停止 0/1 · 20:00-21:00 预约成功 1/1"]], "on_reopen": ["success", "stopped", "success"]}

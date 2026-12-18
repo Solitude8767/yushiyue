@@ -12,7 +12,7 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 from werkzeug.serving import WSGIRequestHandler, make_server
 
-from . import VERSION, updates
+from . import VENUE_SCHEME, VERSION, updates
 from .intake import LinkInbox
 from .model import ACTIVE, DEFAULT, HALLS, SCENARIOS, SLOTS, STATUS, Problem, check, enum, now, obj
 
@@ -103,6 +103,7 @@ def make_app(engine, secret, origin, desktop=None, inbox=None):
     def meta():
         return jsonify(
             version=VERSION,
+            venue_scheme=VENUE_SCHEME,
             halls=HALLS,
             slots=SLOTS,
             status=STATUS,

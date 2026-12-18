@@ -10,11 +10,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from ysy import VERSION
+from ysy import APP_NAME, VERSION
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "ysy" / "web"
-NAME = "羽时约"
+NAME = APP_NAME
 
 
 def metadata():
@@ -22,12 +22,12 @@ def metadata():
     return f"""VSVersionInfo(
  ffi=FixedFileInfo(filevers={number!r},prodvers={number!r},mask=0x3f,flags=0,OS=0x40004,fileType=1,subtype=0,date=(0,0)),
  kids=[StringFileInfo([StringTable('080404B0',[
- StringStruct('FileDescription','羽时约 · 场地预约助手'),
+ StringStruct('FileDescription','{NAME} · 场地预约助手'),
  StringStruct('FileVersion','{VERSION}'),
- StringStruct('ProductName','羽时约'),
+ StringStruct('ProductName','{NAME}'),
  StringStruct('ProductVersion','{VERSION}'),
- StringStruct('OriginalFilename','羽时约.exe'),
- StringStruct('InternalName','YuShiYue')
+ StringStruct('OriginalFilename','{NAME}.exe'),
+ StringStruct('InternalName','YuShiYueHTTP')
  ])]),VarFileInfo([VarStruct('Translation',[2052,1200])])])"""
 
 

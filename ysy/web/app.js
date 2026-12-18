@@ -121,6 +121,7 @@ const slotsText = (order) =>
     .map((s) => s + ' × ' + order[s])
     .join('　')
 const hallName = (h) => meta.halls[h]
+const httpRisk = '预约密钥通过 HTTP 明文发送，可能被截获或篡改。请只在可信网络上操作。'
 const dates = (days = 0) => new Date(Date.now() + timeOffset + 8 * 3600000 + days * 86400000).toISOString()
 const day = (days = 0) => dates(days).slice(0, 10)
 const nextDay = (clock) => day(dates().slice(11, 16) < clock ? 1 : 2)
@@ -176,7 +177,7 @@ function nav() {
       )
       .join('')
   $('#sidebar').innerHTML =
-    `<button class="brand" data-act="go" data-value="home" aria-label="羽时约 控制中心">${logo}<span>羽时约<small>YUSHIYUE</small></span></button>
+    `<button class="brand" data-act="go" data-value="home" aria-label="羽时约 HTTP版 控制中心">${logo}<span>羽时约<small>HTTP 版</small></span></button>
   <nav><div class="nav-label">工作区</div>${group(['home', 'calendar', 'tasks', 'history', 'templates'])}
   <div class="nav-label">管理</div>${group(['logs', 'settings'])}</nav>
   <div class="side-foot"><div class="side-status"><span class="led"></span><span id="status-line">本机服务已连接</span></div>
@@ -460,11 +461,8 @@ function reviewStart() {
           (intake.reusable()
             ? notice('当前复用之前检查的凭据。切换过微信账号时，请取消并重新取钥。', true)
             : '') +
-          notice(
-            '仅使用原平台 HTTPS。请确保场馆允许。正式预约可能产生订单或费用，超时后请先核对官方记录。',
-            true,
-          ) +
-          '<label class="checkbox"><input id="confirm-live" type="checkbox">我已核对目标日期、账号和数量，确认按平台规则执行。</label>'
+          notice(httpRisk + '正式预约可能产生订单或费用。如未收到回执，请先核对官方记录。', true) +
+          '<label class="checkbox"><input id="confirm-live" type="checkbox">我已核对账号和计划，同意用 HTTP 明文发送密钥并按规则预约。</label>'
         : notice('场景：' + meta.scenarios[d.scenario] + '。不会连接预约平台。')),
     isLive ? '创建正式任务' : '开始演练',
     async () => {
@@ -475,6 +473,7 @@ function reviewStart() {
         request_id: requestID,
         confirm_repeat: !!$('#confirm-repeat')?.checked,
         confirm_live: isLive,
+        confirm_http: isLive,
         ...(isLive ? intake.field() : {}),
       }
       await submit(payload)
@@ -763,8 +762,8 @@ function settings() {
       <div class="path"><small>本地数据目录</small><p>${esc(meta.directory)}</p></div>
       ${meta.desktop ? button('打开数据目录', 'folder', 'folder') : ''}
       </section><section class="card content form-stack">${panelTitle('关于羽时约', button('关于', 'about', 'info', 'link'))}
-      <div class="brand-block">${logo}<div><strong>羽时约</strong><small>Windows · v${meta.version}</small></div></div>
-      <p>本地运行，无需注册或激活。手动检查更新时会使用电脑上已登录的 GitHub CLI 读取私密仓库发行记录。</p>
+      <div class="brand-block">${logo}<div><strong>羽时约 HTTP版</strong><small>Windows · v${meta.version}</small></div></div>
+      <p>本地 HTTP 兼容版。手动检查更新使用已登录的 GitHub CLI，只查询私密仓库的正式版。</p>
       <div class="flex">${button('检查更新', 'updates', 'refresh') + button('发行版本', 'releases', 'arrow', 'link')}</div>
       <div id="version-result" role="status"></div></section>
       </div></div>`
@@ -787,9 +786,9 @@ function closeWindow() {
 window.yuClose = closeWindow
 function showAbout() {
   modal(
-    '羽时约 · v' + meta.version,
+    '羽时约 HTTP版 · v' + meta.version,
     `<video controls muted playsinline preload="metadata" src="/ui/brand.mp4" aria-label="羽时约品牌短片"></video>
-   <p>本机预约管理与离线演练。无需注册、设备绑定或授权证书。</p>
+   <p>${httpRisk} 离线演练不会联系场馆。</p>
    <p>正式预约使用北京时间。电脑休眠、断网或退出程序都会影响定时执行。请以平台实际订单为准。</p>`,
     button('知道了', 'dismiss', '', 'btn primary'),
   )
@@ -916,18 +915,21 @@ async function handle(act, v, el) {
     case 'check-key': {
       if (!intake.imported() && !$('#key')?.value.trim()) throw Error('请先输入 wxkey。')
       confirmBox(
-        '只读验证凭据',
-        notice(
-          '仅通过原平台 HTTPS 查询' + hallName(d.hall) + '明天的场地，不会提交订单。只有平台允许时才继续。',
-        ),
-        '开始验证',
+        '只读检查 · ' + hallName(d.hall),
+        `<p>只查询明天（${day(1)}）的场地，不会提交订单。</p>` + notice(httpRisk, true),
+        '确认明文查询',
         async () => {
           if (intake.imported()) {
             closeModal()
             await intake.verify()
             return
           }
-          const res = await api('check', { hall: d.hall, wxkey: $('#key').value, confirm_live: true })
+          const res = await api('check', {
+            hall: d.hall,
+            wxkey: $('#key').value,
+            confirm_live: true,
+            confirm_http: true,
+          })
           closeModal()
           toast(res.message)
         },
@@ -1260,6 +1262,7 @@ document.addEventListener('change', async (e) => {
 async function init() {
   try {
     meta = await api('meta')
+    if (meta.venue_scheme !== 'http') throw Error('场馆连接方式与当前界面不匹配。')
     await api('links/forget', { reset: true })
     intake ??= linkDesk({ api, meta, day, draft: () => draft, button, ib, esc, modal, toast, token })
     await refresh(true)

@@ -10,9 +10,11 @@ from urllib.parse import urlencode
 
 import requests
 
+from . import VENUE_SCHEME
 from .model import HOST, SLOTS, Problem
 
-ROOT = f"https://{HOST}"
+# 只取复制文本中的凭据，不使用它的协议、路径、主机或跳转地址。
+ROOT = f"{VENUE_SCHEME}://{HOST}"
 TEMPORARY = "查询暂时失败，正在等待下一轮。"
 
 
@@ -65,7 +67,7 @@ def parse_availability(payload):
 
 
 class LiveProvider:
-    """只信任明确的布尔结果。禁止重定向、HTTP 降级和对 POST 的自动重试。"""
+    """固定 HTTP 场馆接口。不跟随跳转，不自动重试 POST；回执只接受明确的布尔值。"""
 
     def __init__(self, plan, key, settings):
         self.key = key
@@ -74,7 +76,14 @@ class LiveProvider:
         self.timeout = settings["timeout"]
         self.session = requests.Session()
         self.session.trust_env = False
-        self.session.headers.update({"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"})
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "X-Requested-With": "XMLHttpRequest",
+                "Cache-Control": "no-store, no-cache",
+                "Pragma": "no-cache",
+            }
+        )
 
     def query(self):
         params = {
@@ -88,6 +97,8 @@ class LiveProvider:
             with self.session.get(
                 ROOT + "/GetForm.aspx", params=params, timeout=self.timeout, allow_redirects=False
             ) as response:
+                if 300 <= response.status_code < 400:
+                    raise QueryError("场馆 HTTP 接口要求跳转，已停止。请用微信官方入口核实。")
                 if response.status_code == 429:
                     raise QueryError("平台要求降低访问频率，本次查询已停止。")
                 if response.status_code in (401, 403):
@@ -97,12 +108,10 @@ class LiveProvider:
                 if response.status_code != 200:
                     raise QueryError("平台没有返回可用数据，请检查服务地址。")
                 return parse_availability(response.json())
-        except requests.exceptions.SSLError:
-            raise QueryError("无法建立受信任的 HTTPS 连接，不会改用明文连接。") from None
         except requests.Timeout, requests.ConnectionError:
             raise QueryError(TEMPORARY, True) from None
         except ValueError, requests.RequestException:
-            raise QueryError("未能读取平台数据，请检查 HTTPS 接口与登录状态。") from None
+            raise QueryError("未读到场地数据，请检查网络，或在微信重新登录场馆后复制链接。") from None
 
     def submit(self, slot, court):
         payload = {"datestring": self.date, "cdstring": f"{self.hall}:{court},{slot};", "paytype": "M"}

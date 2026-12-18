@@ -47,7 +47,8 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
   }
   const hint = () => (feedback ? `<p class="intake-error" role="alert">${esc(feedback)}</p>` : '')
   function body() {
-    const head = `<div class="intake-heading"><b>${i('key', 17)} 微信取钥</b>${control('guide', '复制步骤', 'info')}</div>`
+    const head = `<div class="intake-heading"><b>${i('key', 17)} 微信取钥</b>${control('guide', '复制步骤', 'info')}</div>
+      <p class="http-warning">${i('warn', 15)}<span>HTTP 明文发送密钥，可能被截获。请使用可信网络。</span></p>`
     if (!receipt) {
       return `${head}
         ${
@@ -59,7 +60,7 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
         <p class="intake-fine">「等我复制」仅接收 ${meta.receive_seconds} 秒内的下一次复制；「已复制」只读取当前链接一次。</p>`
             : ''
         }
-        <label class="intake-check"><input type="checkbox" id="intake-auto">接收后只读检查 · ${hall(current())} 明天（联网，不下单）</label>
+        <label class="intake-check"><input type="checkbox" id="intake-auto"><span>同意接收后用 HTTP 明文做一次只读检查<br><small>仅查${hall(current())}明天的场地，不下单。</small></span></label>
         ${hint()}
         <div class="key-group"><input id="key" type="password" aria-label="手动输入 wxkey 或场馆链接" autocomplete="off" maxlength="8192" spellcheck="false" placeholder="也可在此粘贴链接或输入 wxkey">${ib('eye', 'show-key', '显示或隐藏手动输入的凭据')}</div>
         <div class="intake-bottom"><small>不保存到设置或历史</small>${button('只读检查', 'check-key', 'ok', 'link')}</div>`
@@ -68,7 +69,7 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
       return `${head}
         <div class="intake-status listening" role="status"><b><span></span>等你在微信复制</b><strong id="receive-clock">${clock(receipt.remaining)}</strong></div>
         <p class="intake-route">中国石油大学体育馆 → 场地预定 × 2 → 副馆羽毛球 → 第二个日期 → 预定 → ··· → 复制链接</p>
-        <small>${autoHall ? `接收后只读检查 ${hall(autoHall)}，不会下单。` : '仅在本机识别，不会联网或下单。'}复制一次后停止。</small>
+        <small>${autoHall ? `接收后用 HTTP 只读检查 ${hall(autoHall)}，不会下单。` : '仅在本机识别，不会联网或下单。'}复制一次后停止。</small>
         ${hint()}
         ${control('forget', '取消接收', 'close', 'btn small')}`
     }
@@ -96,7 +97,7 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
             ? '只查询明天的场地，不提交预约。'
             : '已提取 wxkey。只读检查通过后才可用于预约。'
       }</p>
-      ${mismatch ? '<p class="intake-amber">链接与当前选择不同。只取凭据，不更改预约场馆和日期。</p>' : ''}
+      ${mismatch ? `<p class="intake-amber">当前计划：${esc(hall(current()))} · ${esc(draft()?.date || '未选日期')}。<br>只取密钥，不更改预约场馆和日期。</p>` : ''}
       </div>${hint()}
       ${!checking ? button(valid ? '重新检查' : '只读检查 · ' + hall(current()), 'check-key', valid ? 'refresh' : 'ok', valid ? 'link' : 'btn primary small') : ''}
       ${valid || receipt.keep ? `<label class="intake-check"><input id="intake-keep" type="checkbox" ${receipt.keep ? 'checked' : ''}>本次打开内复用，最长 30 分钟</label>` : ''}
@@ -170,7 +171,12 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
     receipt.verified = null
     redraw()
     try {
-      const reply = await api('check', { link_ticket: ticket, hall: selected, confirm_live: true })
+      const reply = await api('check', {
+        link_ticket: ticket,
+        hall: selected,
+        confirm_live: true,
+        confirm_http: true,
+      })
       if (id !== revision) return
       set(reply.intake)
       toast(reply.message)

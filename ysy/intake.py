@@ -9,7 +9,7 @@ import time
 from datetime import timedelta
 
 from .clipboard import BUSY, ClipboardBusy
-from .model import HALLS, Problem, check, enum, now, obj, venue_link
+from .model import HALLS, Problem, check, check_http, enum, now, obj, venue_link
 
 EXPIRED = "本次接收已结束。请重新复制预约链接。"
 WAIT_SECONDS = 120
@@ -198,6 +198,7 @@ class LinkInbox:
     def verify(self, ticket, data, check_key):
         hall = enum(obj(data).get("hall"), HALLS, "场馆")
         check(data.get("confirm_live") is True, "请确认只读检查。")
+        check_http(data)
         check(not data.get("wxkey"), "不能同时选择链接和其他凭据。")
         with self.lock:
             self._require(ticket)
@@ -205,7 +206,9 @@ class LinkInbox:
             self.state, self.review, self.reason = "checking", None, ""
             key = self.link.key
         try:
-            report = check_key({"hall": hall, "wxkey": key, "confirm_live": True})
+            report = check_key(
+                {"hall": hall, "wxkey": key, "confirm_live": True, "confirm_http": data["confirm_http"]}
+            )
         except Exception:
             with self.lock:
                 if self._is_current(ticket):
@@ -224,6 +227,7 @@ class LinkInbox:
             obj(data).get("mode") == "live" and data.get("confirm_live") is True,
             "正式预约需要再次确认。",
         )
+        check_http(data)
         check(not data.get("wxkey"), "不能同时选择链接和其他凭据。")
         with self.lock:
             self._require(ticket)

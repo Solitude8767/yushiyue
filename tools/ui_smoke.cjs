@@ -107,7 +107,10 @@ async function inspect(tag) {
   await shot('.hero', 'hero')
   await shot('.metrics', 'metrics')
   await shot('#sidebar', 'nav')
-  ok('initial dashboard')
+  assert.match(await page.title(), /羽时约 HTTP版/)
+  assert.match(await page.textContent('.brand small'), /HTTP 版/)
+  assert.match(await page.textContent('.side-info'), /7\.1\.1/)
+  ok('initial dashboard with distinct HTTP edition and version')
   if (!process.env.YU_CHROMIUM) {
     await click('about')
     await page.locator('dialog video').evaluate(async (v) => {
@@ -183,9 +186,22 @@ async function inspect(tag) {
   await click('mode', 'live')
   assert.equal(await page.inputValue('#key'), '')
   await page.fill('#key', 'SYNTHETIC_MARKER')
+  await click('check-key')
+  assert.match(await page.textContent('dialog'), /HTTP 明文/)
+  assert.match(await page.textContent('dialog'), /不会提交订单/)
+  const checkManual = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/check')
+  await modalOK()
+  const manual = (await checkManual).postDataJSON()
+  assert.ok(
+    manual.confirm_http === true && manual.confirm_live === true && manual.wxkey === 'SYNTHETIC_MARKER',
+  )
+  await page.waitForSelector('dialog', { state: 'hidden' })
+  ok('manual check needs explicit HTTP permission and sends only one local validation request')
   await click('timing', 'now')
   await click('start')
   assert.equal(await page.locator('#confirm-live').count(), 1)
+  assert.match(await page.textContent('dialog'), /HTTP 明文/)
+  assert.equal(await page.isChecked('#confirm-live'), false)
   await modalOK()
   assert.match(await page.textContent('.dialog-error'), /确认/)
   await click('dismiss')
@@ -309,6 +325,8 @@ async function inspect(tag) {
   await click('wechat')
   await page.waitForSelector('#intake-panel [data-value=next]')
   assert.equal(await page.locator('#intake-auto').isChecked(), false)
+  assert.match(await page.textContent('.http-warning'), /HTTP 明文.*截获/)
+  assert.match(await page.textContent('.intake-check'), /同意.*HTTP 明文.*不下单/)
   await shot('#intake-panel', 'link-start')
   await linkButton('guide')
   assert.match(await page.textContent('dialog'), /副馆羽毛球/)
@@ -328,6 +346,9 @@ async function inspect(tag) {
   await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('只读检查'))
   assert.equal(await page.locator('#confirm-live').count(), 0)
   await click('check-key')
+  assert.match(await page.textContent('dialog'), /HTTP 明文.*篡改/)
+  assert.match(await page.textContent('dialog [data-act=confirm]'), /确认明文查询/)
+  await shot('dialog', 'http-check')
   await click('dismiss')
   assert.equal(checks.length, 0)
   await click('check-key')
@@ -339,6 +360,9 @@ async function inspect(tag) {
   await shot('#intake-panel', 'link-verified')
   await click('start')
   await page.waitForSelector('#confirm-live')
+  assert.equal(await page.isChecked('#confirm-live'), false)
+  assert.match(await page.textContent('dialog .checkbox'), /HTTP 明文/)
+  await shot('dialog', 'http-confirm')
   await click('dismiss')
   ok('one-shot copy, no raw link, independent verification and booking consent')
   await page.check('#intake-keep')
@@ -352,6 +376,8 @@ async function inspect(tag) {
   await click('hall', 'Y')
   await waitForText('需要重新检查')
   await waitForText('不更改预约')
+  assert.match(await page.textContent('.intake-amber'), /当前计划：主馆 Y/)
+  await shot('#intake-panel', 'link-mismatch')
   await click('check-key')
   await modalOK()
   await waitForText('只读检查通过')
@@ -391,7 +417,9 @@ async function inspect(tag) {
   await waitForText('只读检查通过')
   assert.equal(checks.length, 4)
   assert.equal(newTasks, 0)
-  assert.ok(checks.every((x) => x.confirm_live && x.link_ticket && !x.wxkey))
+  assert.ok(
+    checks.every((x) => x.confirm_live === true && x.confirm_http === true && x.link_ticket && !x.wxkey),
+  )
   ok('opt-in read-only query, error is not success, early link and no orders')
   for (const width of [1360, 1120, 980, 940, 820, 700, 480, 390]) {
     await page.setViewportSize({ width, height: 760 })
@@ -439,6 +467,32 @@ async function inspect(tag) {
   await click('theme')
   await go('home')
   ok('reset on mode change, layout in 8 widths, dark and light modes')
+  // Inspect the final consent flag before the local API. Never send this task to the host.
+  await click('wechat')
+  await page.check('#intake-auto')
+  await linkButton('next')
+  copy('link')
+  await waitForText('只读检查通过')
+  await click('slot', '17:00-18:00')
+  await click('start')
+  await page.waitForSelector('#confirm-live')
+  assert.equal(newTasks, 0)
+  let submitted
+  await page.route(
+    '**/api/tasks',
+    async (route) => {
+      submitted = route.request().postDataJSON()
+      await route.fulfill({ json: { ids: ['UI_ONLY'] } })
+    },
+    { times: 1 },
+  )
+  await page.check('#confirm-live')
+  await modalOK()
+  await page.waitForSelector('dialog', { state: 'hidden' })
+  assert.equal(newTasks, 1)
+  assert.ok(submitted.confirm_http === true && submitted.confirm_live === true)
+  assert.ok(submitted.mode === 'live' && submitted.link_ticket && !submitted.wxkey)
+  ok('HTTP booking opt-in payload intercepted by UI fixture before local task creation')
   assert.deepEqual(errors, [])
 })()
   .catch((e) => {

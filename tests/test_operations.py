@@ -34,7 +34,7 @@ def test_submit_idempotence(engine):
 
 def test_repeat_confirmation(engine):
     engine.make_client = lambda p, *args: DemoProvider({**p, "scenario": "normal"})
-    req = data(mode="live", wxkey="DUMMYKEY", confirm_live=True)
+    req = data(mode="live", wxkey="DUMMYKEY", confirm_live=True, confirm_http=True)
     assert done(engine, engine.create(req))[0]["status"] == "success"
     with pytest.raises(Problem) as e:
         engine.create(req)

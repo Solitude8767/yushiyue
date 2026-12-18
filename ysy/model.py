@@ -74,6 +74,11 @@ def obj(x):
     return x
 
 
+def check_http(data):
+    # 7.1 的联网许可不包含明文传输；不从偏好、方案或上一次检查继承许可。
+    check(data.get("confirm_http") is True, "请先确认通过 HTTP 明文发送预约密钥。")
+
+
 def number(value, lo, hi, name):
     check(type(value) is int and lo <= value <= hi, f"{name}必须是 {lo}–{hi} 范围内的整数。")
     return value
@@ -249,6 +254,7 @@ def plan(payload, settings, current=None):
     scene = enum(payload.get("scenario", "normal"), SCENARIOS, "演练场景") if mode == "demo" else ""
     if mode == "live":
         check(payload.get("confirm_live") is True, "正式预约需要再次确认。")
+        check_http(payload)
     return {
         **result,
         "date": target.isoformat(),

@@ -20,7 +20,7 @@ def test_require_key_in_full_url(query):
 
 def test_keep_future_live_receipt_during_cleanup(api, engine, monkeypatch):
     engine.make_client = lambda p, *a: DemoProvider({**p, "scenario": "normal"})
-    req = data(mode="live", wxkey="SYNTHETIC", confirm_live=True)
+    req = data(mode="live", wxkey="SYNTHETIC", confirm_live=True, confirm_http=True)
     (j,) = done(engine, engine.create(req))
     assert j["status"] == "success"
     for elapsed in (0, 1):

@@ -5,7 +5,8 @@ from ysy.provider import DemoProvider
 
 
 def test_gate(api):
-    assert api.get("/api/meta").json["version"] == "7.1.0"
+    meta = api.get("/api/meta").json
+    assert meta["version"] == "7.1.1" and meta["venue_scheme"] == "http"
     assert api.get("/api/state", headers={"X-Yu-Session": "bad"}).status_code == 403
     assert (
         api.post("/api/tasks", json=data(), headers={"Origin": "https://example.invalid"}).status_code
@@ -70,7 +71,9 @@ def test_check_without_selecting_slots(api, engine):
         {"scenario": "normal", "priority": [1], "order": {SLOTS[0]: 1}}
     )
     assert (
-        api.post("/api/check", json={"hall": "A", "wxkey": "unit", "confirm_live": True}).status_code
+        api.post(
+            "/api/check", json={"hall": "A", "wxkey": "unit", "confirm_live": True, "confirm_http": True}
+        ).status_code
         == 200
     )
     assert api.post("/api/check", json={"hall": "A", "wxkey": "unit"}).status_code == 400
