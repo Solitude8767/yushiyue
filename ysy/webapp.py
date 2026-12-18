@@ -113,6 +113,7 @@ def make_app(engine, secret, origin, desktop=None, inbox=None):
             desktop=bool(desktop),
             receive_link=inbox.source is not None,
             receive_seconds=inbox.wait,
+            saved_key=inbox.saved_status(),
             release=updates.RELEASE_PAGE,
             directory=str(store.root),
         )
@@ -145,6 +146,24 @@ def make_app(engine, secret, origin, desktop=None, inbox=None):
     @app.post("/api/links/reuse")
     def reuse_link():
         return jsonify(inbox.retain(request.json.get("ticket"), request.json.get("keep")))
+
+    @app.get("/api/links/saved")
+    def saved_status():
+        return jsonify(inbox.saved_status())
+
+    @app.post("/api/links/remember")
+    def remember_link():
+        check(not engine.closing, "程序正在退出。", 409)
+        return jsonify(inbox.remember(request.json))
+
+    @app.post("/api/links/forget-saved")
+    def forget_saved_link():
+        return jsonify(inbox.forget_saved(request.json))
+
+    @app.post("/api/links/recall")
+    def recall_link():
+        check(not engine.closing, "程序正在退出。", 409)
+        return jsonify(inbox.recall(request.json, engine.check_key))
 
     @app.post("/api/tasks")
     def create():

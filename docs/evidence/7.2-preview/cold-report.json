@@ -1,0 +1,123 @@
+{
+  "ok": true,
+  "synthetic": true,
+  "processes": 8,
+  "same_sealed_record_after_restart": true,
+  "runs": [
+    {
+      "version": "7.1.1",
+      "step": "old-begin",
+      "startup_queries": 0,
+      "theme": "dark",
+      "route_status": 404,
+      "queries": [],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": false
+    },
+    {
+      "version": "7.2.0",
+      "step": "setup",
+      "startup_queries": 0,
+      "theme": "dark",
+      "saved_after_consent": true,
+      "queries": [
+        {
+          "method": "GET",
+          "hall": "A",
+          "scheme": "http",
+          "intercepted": true
+        }
+      ],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": true
+    },
+    {
+      "version": "7.1.1",
+      "step": "old-switch",
+      "startup_queries": 0,
+      "theme": "dark",
+      "route_status": 404,
+      "queries": [],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": true
+    },
+    {
+      "version": "7.2.0",
+      "step": "reopen",
+      "startup_queries": 0,
+      "theme": "dark",
+      "result": 200,
+      "queries": [
+        {
+          "method": "GET",
+          "hall": "G",
+          "scheme": "http",
+          "intercepted": true
+        }
+      ],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": true
+    },
+    {
+      "version": "7.2.0",
+      "step": "denied",
+      "startup_queries": 0,
+      "theme": "dark",
+      "result": 422,
+      "queries": [
+        {
+          "method": "GET",
+          "hall": "G",
+          "scheme": "http",
+          "intercepted": true
+        }
+      ],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": true
+    },
+    {
+      "version": "7.2.0",
+      "step": "forget",
+      "startup_queries": 0,
+      "theme": "dark",
+      "queries": [],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": false
+    },
+    {
+      "version": "7.2.0",
+      "step": "empty",
+      "startup_queries": 0,
+      "theme": "dark",
+      "queries": [],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": false
+    },
+    {
+      "version": "7.1.1",
+      "step": "old-end",
+      "startup_queries": 0,
+      "theme": "dark",
+      "route_status": 404,
+      "queries": [],
+      "jobs": 0,
+      "network_or_clipboard_calls": 0,
+      "integrity": "ok",
+      "file_exists": false
+    }
+  ]
+}

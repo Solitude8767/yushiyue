@@ -17,6 +17,7 @@ from .clipboard import VenueClipboard
 from .engine import Engine
 from .intake import LinkInbox
 from .model import Problem, check
+from .remembered import RememberedKey
 from .updates import RELEASE_PAGE
 from .webapp import WEB, Host
 
@@ -256,7 +257,7 @@ class Desktop:
             # No access to clipboard or platform even if the UI changes in future.
             import requests
 
-            from .model import HOST, venue_link
+            from .model import HOST, SLOTS, venue_link
 
             def offline(*_args, **_kwargs):
                 raise RuntimeError("联网在窗口检查中禁用。")
@@ -279,7 +280,8 @@ class Desktop:
             native_available = source is not None
             source = TestCopy()
 
-        host = Host(self.engine, self, LinkInbox(source))
+        slot = RememberedKey(self.store.root) if os.name == "nt" else None
+        host = Host(self.engine, self, LinkInbox(source, vault=slot))
         url = host.start()
         results = {"version": VERSION, "ok": False}
         try:
@@ -311,6 +313,9 @@ class Desktop:
                         raise TimeoutError
                     results["webview"] = self.window.evaluate_js(
                         "document.querySelector('h1').textContent"
+                    )
+                    results["one_click_opt_in"] = self.window.evaluate_js(
+                        "!!document.querySelector('#quick-key [data-act=wechat]') && !document.querySelector('[data-act=recall]')"
                     )
                     self.window.evaluate_js("document.querySelector('[data-act=quick]').click()")
                     for _ in range(70):
@@ -373,16 +378,69 @@ class Desktop:
                         """document.querySelector("dialog[open]").textContent.includes("HTTP 明文") &&
                            document.querySelector("dialog[open] [data-act=confirm]").textContent.includes("明文")"""
                     )
-                    self.window.evaluate_js("document.querySelector('[data-act=dismiss]').click()")
-                    self.window.evaluate_js(
-                        "document.querySelector('[data-act=intake][data-value=forget]').click()"
+                    # Exercise the packaged one-click path using only our temporary slot and
+                    # a local, read-only test double. Real transport remains disabled above.
+                    queries = []
+
+                    class ProbeQuery:
+                        def __init__(self, plan, value, _prefs):
+                            if value != "FAKE_LINK_ONLY+" or "order" in plan:
+                                raise AssertionError
+                            self.hall = plan["hall"]
+
+                        def query(self):
+                            queries.append(self.hall)
+                            return {SLOTS[0]: {2}}
+
+                        def close(self):
+                            pass
+
+                    self.engine.make_client = ProbeQuery
+
+                    def click_probe(selector):
+                        wait_for("body:not([aria-busy=true]) " + selector)
+                        self.window.evaluate_js(
+                            "document.querySelector(" + json.dumps(selector) + ").click()"
+                        )
+
+                    click_probe("dialog [data-act=confirm]")
+                    wait_for(".intake-status.verified")
+                    click_probe("[data-value=remember]")
+                    wait_for("#remember-permission")
+                    results["one_click_opt_in"] = bool(
+                        results["one_click_opt_in"]
+                        and not slot.path.exists()
+                        and self.window.evaluate_js(
+                            "!document.querySelector('#remember-permission').checked"
+                        )
                     )
+                    click_probe("#remember-permission")
+                    click_probe("dialog [data-act=confirm]")
+                    wait_for("[data-value=erase]")
+                    results["protected_slot"] = (
+                        slot.status()["state"] == "ready"
+                        and b"FAKE_LINK_ONLY" not in slot.path.read_bytes()
+                    )
+                    click_probe("[data-act=go][data-value=home]")
+                    click_probe("#quick-key [data-act=recall]")
+                    wait_for(".intake-status.verified")
+                    results["one_click_recall"] = bool(
+                        queries == ["A", "A"]
+                        and source.calls == 1
+                        and host.inbox.recalled
+                        and len(self.store.jobs()) == 1
+                        and self.window.evaluate_js(
+                            "!document.body.innerHTML.includes('FAKE_LINK_ONLY')"
+                        )
+                    )
+                    click_probe("[data-value=erase]")
+                    click_probe("dialog [data-act=confirm]")
                     wait_for("#key")
                     for _ in range(30):
                         if host.inbox.link is None:
                             break
                         time.sleep(0.1)
-                    results["link_cleared"] = host.inbox.link is None
+                    results["link_cleared"] = host.inbox.link is None and not slot.path.exists()
                     self.window.evaluate_js("window.yuClose()")
                     results["close_dialog"] = self.window.evaluate_js(
                         "!!document.querySelector('dialog[open] [data-act=quit]')"
@@ -400,6 +458,9 @@ class Desktop:
                         and results["link_cleared"]
                         and results["http_edition"]
                         and results["http_consent"]
+                        and results["one_click_opt_in"]
+                        and results["protected_slot"]
+                        and results["one_click_recall"]
                     )
                 except Exception as error:
                     results["error_type"] = type(error).__name__

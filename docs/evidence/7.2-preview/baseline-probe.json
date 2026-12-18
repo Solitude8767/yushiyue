@@ -1,0 +1,12 @@
+{
+  "version": "7.1.1",
+  "network_calls": 0,
+  "synthetic_only": true,
+  "first_open": "ready",
+  "seconds": 1800,
+  "raw_not_echoed": true,
+  "jobs": 0,
+  "previous_handle_on_restart": 410,
+  "restored_at_start": false,
+  "prior_quick_route_status": 404
+}

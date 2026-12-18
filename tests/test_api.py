@@ -6,7 +6,7 @@ from ysy.provider import DemoProvider
 
 def test_gate(api):
     meta = api.get("/api/meta").json
-    assert meta["version"] == "7.1.1" and meta["venue_scheme"] == "http"
+    assert meta["version"] == "7.2.0" and meta["venue_scheme"] == "http"
     assert api.get("/api/state", headers={"X-Yu-Session": "bad"}).status_code == 403
     assert (
         api.post("/api/tasks", json=data(), headers={"Origin": "https://example.invalid"}).status_code

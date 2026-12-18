@@ -6,7 +6,23 @@ const $ = (query) => document.querySelector(query)
 const clock = (seconds) =>
   [Math.floor(seconds / 60), seconds % 60].map((v) => String(v).padStart(2, '0')).join(':')
 
-export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast, token }) {
+export function linkDesk({
+  api,
+  meta,
+  day,
+  draft,
+  button,
+  ib,
+  esc,
+  modal,
+  toast,
+  token,
+  confirmBox,
+  closeModal,
+  render,
+}) {
+  let saved = meta.saved_key || { state: 'disabled' }
+  let recalling = false
   let receipt = null
   let revision = 0
   let pollTimer = 0
@@ -28,6 +44,166 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
       receipt.verified.date === day(1)
     )
   const control = (name, text, icon = '', cl = 'link') => button(text, 'intake', icon, cl, name)
+  const supported = () => saved.state !== 'disabled'
+  const savedReady = () => saved.state === 'ready'
+  const forgetButton = () => control('erase', '忘记本机密钥', 'close')
+  const quickButton = (h, small = false) =>
+    button('一键取钥', 'recall', 'key', small ? 'btn primary small' : 'btn primary', h)
+  function dashboard(h) {
+    if (!supported()) return ''
+    let title = '一键取钥',
+      copy = '首次导入自己的场馆链接或已有密钥，检查通过后可选择记住。有效期内无需再复制。'
+    let action = button('首次设置', 'wechat', 'arrow', 'btn')
+    if (saved.state === 'unreadable') {
+      title = '本机保存记录不可用'
+      copy = '请先忘记这条记录，再重新导入。不会尝试其他来源。'
+      action = forgetButton()
+    } else if (receipt?.keep) {
+      title = '本次凭据仍在使用'
+      copy = '切换过微信账号？请先清除本次凭据和已保存的密钥。'
+      action = (savedReady() ? forgetButton() : '') + button('继续使用', 'wechat', 'arrow', 'btn')
+    } else if (savedReady()) {
+      title = '已记住场馆密钥'
+      copy = `仅复用上次的密钥，不识别当前微信账号。本机保留至 ${esc(saved.until)}。`
+      action = forgetButton() + quickButton(h)
+    } else if (saved.expired) {
+      title = '本机保存已到期'
+      copy = '请重新导入并检查。保存期限和场馆有效期是两回事。'
+    }
+    const risk =
+      savedReady() && !receipt?.keep
+        ? `<p class="one-risk">${i('warn', 14)}点击即用 HTTP 明文发送密钥，可能被截获。只查${esc(hall(h))}明天的场地，不下单。</p>`
+        : ''
+    return `<section id="quick-key" class="card one-card" aria-label="一键取钥">
+      <span class="one-icon">${i('key', 21)}</span>
+      <div class="one-copy"><h3>${title}</h3><p>${copy}</p>${risk}</div>
+      <div class="one-actions">${action}</div></section>`
+  }
+  function oneStart() {
+    if (!supported()) return ''
+    if (saved.state === 'unreadable')
+      return `<div class="one-slot"><p>本机记录不可用，请先忘记再重新导入。</p>${forgetButton()}</div>`
+    if (!savedReady())
+      return `<p class="one-setup">${saved.expired ? '上次保存已到期。' : ''}已有有效密钥可直接输入，无需打开公众号。检查通过后可选择「在本机记住」。</p>`
+    return `<div class="one-slot">
+      <strong>复用本机密钥 · 至 ${esc(saved.until)}</strong>
+      <p>不会识别当前微信账号。点击后用 HTTP 明文查${esc(hall(current()))}明天的场地，不下单。</p>
+      <div>${quickButton(current(), true)}${forgetButton()}</div>
+    </div>`
+  }
+  function oneEnd(valid) {
+    if (!supported()) return ''
+    if (receipt.remembered && savedReady())
+      return `<div class="one-slot">
+      <strong>已记住 · 至 ${esc(saved.until)}</strong>
+      <p>换号前请先忘记。清除本次不会删除已保存的密钥。</p>${forgetButton()}</div>`
+    if (saved.state === 'unreadable') return forgetButton()
+    if (!valid) return savedReady() ? forgetButton() : ''
+    return `<div class="one-slot">
+      <strong>${savedReady() ? '本机已有另一条保存记录' : '密钥有效时，下次可一键复用'}</strong>
+      <p>${savedReady() ? '未替换上次的密钥。切换账号后请替换或忘记。' : '只保存在当前 Windows 账户下，最多 7 天。'}</p>
+      <div>${control('remember', savedReady() ? '替换本机密钥' : '在本机记住', 'key', 'btn small')}${savedReady() ? forgetButton() : ''}</div>
+    </div>`
+  }
+  function remember() {
+    if (!checked() || !supported() || receipt.remembered) throw Error('请先完成新的只读检查。')
+    const ticket = receipt.ticket
+    const selected = current()
+    const prior = saved.id
+    confirmBox(
+      prior ? '替换本机密钥？' : '在这台电脑上记住密钥？',
+      `<div class="one-dialog">
+        <p>下次点「一键取钥」会用这把密钥做一次只读检查。它不会向微信申请新密钥，也不能判断你是否换了账号。</p>
+        <label class="field"><span>本机保存上限</span><select id="remember-days"><option value="1">1 天</option><option value="7">7 天</option></select></label>
+        <p class="form-hint">只记住一条。使用同一 Windows 账户的人也能复用，请勿在共用电脑上保存。场馆可能提前让密钥失效。查询仍用 HTTP 明文，不会自动下单。</p>
+        <label class="checkbox"><input type="checkbox" id="remember-permission">我独自使用此 Windows 账户，同意${prior ? '替换' : '保存'}这把预约密钥。</label>
+      </div>`,
+      prior ? '确认替换' : '确认记住',
+      async () => {
+        if (!$('#remember-permission').checked) throw Error('请先确认是否在本机保存。')
+        if (receipt?.ticket !== ticket || !checked() || current() !== selected)
+          throw Error('接收状态已变化，请重新检查。')
+        const r = await api('links/remember', {
+          ticket,
+          hall: selected,
+          days: Number($('#remember-days').value),
+          replace_id: prior,
+          confirm_save: true,
+        })
+        saved = r.saved
+        closeModal()
+        if (receipt?.ticket === ticket) set(r.intake)
+        toast('已记住。下次在控制中心点「一键取钥」。')
+      },
+    )
+  }
+  function erase() {
+    const id = saved.id
+    confirmBox(
+      '忘记本机密钥？',
+      '<p>删除这台电脑上保存的密钥，同时清除与它关联的本次凭据。不会退出微信，也不会中止已创建的任务或取消订单。</p>',
+      '确认忘记',
+      async () => {
+        const r = await api('links/forget-saved', { saved_id: id, confirm_forget: true })
+        saved = r.saved
+        closeModal()
+        if (r.cleared) await clear()
+        else if ($('#quick-key')) render()
+        else if (visible()) {
+          const input = $('#key')?.value
+          redraw()
+          if (input && $('#key')) $('#key').value = input
+        }
+        toast('已忘记本机密钥。')
+      },
+      true,
+    )
+  }
+  async function recall(expectedHall) {
+    if (!visible() || current() !== expectedHall) throw Error('当前场馆已变化，请重新选择。')
+    if (loading || receipt || recalling) throw Error('请先处理当前接收。')
+    if ($('#key')?.value.trim()) throw Error('请先清空手动输入，避免使用错误的账号。')
+    if (!savedReady()) throw Error('没有可复用的密钥，请先导入。')
+    const id = ++revision
+    const savedId = saved.id
+    feedback = ''
+    recalling = true
+    redraw()
+    try {
+      await releaseQueue
+      if (revision !== id) return
+      const reply = await api('links/recall', {
+        saved_id: savedId,
+        hall: expectedHall,
+        confirm_recall: true,
+        confirm_live: true,
+        confirm_http: true,
+      })
+      if (revision !== id) {
+        await release(reply.intake.ticket)
+        return
+      }
+      recalling = false
+      set(reply.intake)
+      toast('已取回本机密钥。' + reply.message)
+    } catch (err) {
+      if (revision !== id) return
+      // A response may have been lost after the desktop created a temporary handle.
+      // Drop only this view's handoff; never retry a venue query automatically.
+      if (!err.status) await api('links/forget', { reset: true }).catch(() => {})
+      if (revision !== id) return
+      const snapshot = await api('links/saved').catch(() => null)
+      if (revision !== id) return
+      if (snapshot) saved = snapshot
+      const reason = err.status ? err.message : '本机未收到完整的检查结果，请重试。'
+      feedback = reason + ' 未创建预约。失效时请重新导入，换号请先忘记。'
+    } finally {
+      if (revision === id) {
+        recalling = false
+        redraw()
+      }
+    }
+  }
   const help = () =>
     modal(
       '在微信里复制哪一页？',
@@ -49,8 +225,11 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
   function body() {
     const head = `<div class="intake-heading"><b>${i('key', 17)} 微信取钥</b>${control('guide', '复制步骤', 'info')}</div>
       <p class="http-warning">${i('warn', 15)}<span>HTTP 明文发送密钥，可能被截获。请使用可信网络。</span></p>`
+    if (recalling)
+      return `${head}<div class="intake-status listening" role="status">正在取回本机密钥并只读检查${esc(hall(current()))}…</div>`
     if (!receipt) {
       return `${head}
+        ${oneStart()}
         ${
           meta.receive_link
             ? `<div class="intake-actions">
@@ -88,8 +267,8 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
     const mismatch =
       (receipt.hall && receipt.hall !== current()) || (receipt.date && receipt.date !== draft()?.date)
     return `${head}
-      <div class="intake-status ${valid ? 'verified' : 'imported'}" role="status"><b>${i(valid ? 'ok' : 'link', 17)}${caption}</b>${control('forget', '清除', 'close')}</div>
-      <div class="intake-proof"><p>链接来源：${esc(from)}</p>
+      <div class="intake-status ${valid ? 'verified' : 'imported'}" role="status"><b>${i(valid ? 'ok' : 'link', 17)}${caption}</b>${control('forget', '清除本次', 'close')}</div>
+      <div class="intake-proof"><p>${receipt.recalled ? '来源：本机已保存的密钥（未获取新密钥）' : receipt.manual ? '来源：手动输入' : '链接来源：' + esc(from)}</p>
       <p>${
         valid
           ? `已读到 ${esc(hall(receipt.verified.hall))} · ${esc(receipt.verified.date)} 的 ${receipt.verified.slots} 个时段。`
@@ -101,14 +280,29 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
       </div>${hint()}
       ${!checking ? button(valid ? '重新检查' : '只读检查 · ' + hall(current()), 'check-key', valid ? 'refresh' : 'ok', valid ? 'link' : 'btn primary small') : ''}
       ${valid || receipt.keep ? `<label class="intake-check"><input id="intake-keep" type="checkbox" ${receipt.keep ? 'checked' : ''}>本次打开内复用，最长 30 分钟</label>` : ''}
-      ${receipt.keep ? '<p class="intake-amber">如果切换了微信账号，请先清除并重新取钥。</p>' : ''}
-      <small class="intake-fine">${receipt.keep ? '仅留在本机内存，退出时清除。' : '离开或创建任务后清除。'}<span id="receive-clock">${clock(receipt.remaining)}</span></small>`
+      ${receipt.keep || receipt.recalled ? '<p class="intake-amber">若切换过微信账号，请勿使用之前的密钥。</p>' : ''}
+      ${oneEnd(valid)}
+      <small class="intake-fine">${receipt.keep ? '本次复用在退出或到期后结束。' : '本次凭据离开或建任务后清除。'}<span id="receive-clock">${clock(receipt.remaining)}</span></small>`
   }
   function redraw() {
     const el = $('#intake-panel')
     if (el) el.innerHTML = body()
   }
   function tick() {
+    if (savedReady() && saved.expires * 1000 <= Date.now()) {
+      saved = { state: 'empty', expired: true }
+      if ($('#quick-key')) render()
+      if (visible() && !$('#key')?.value && !loading && !recalling) redraw()
+      const expired = saved
+      void api('links/saved')
+        .then((r) => {
+          if (saved !== expired || r.state !== 'unreadable') return
+          saved = r
+          if ($('#quick-key')) render()
+          if (visible() && !$('#key')?.value && !loading && !recalling) redraw()
+        })
+        .catch(() => {})
+    }
     if (!receipt) return
     const value = Math.max(0, Math.ceil((expires - Date.now()) / 1000))
     if ($('#receive-clock')) $('#receive-clock').textContent = clock(value)
@@ -117,6 +311,7 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
       receipt.keep = false
       receipt.state = 'ready'
       feedback = '日期已变化，请重新只读检查。'
+      if ($('#quick-key')) render()
       redraw()
     }
     if (!value && receipt.state !== 'waiting') void clear('本次接收已过期，请重新获取。')
@@ -140,10 +335,10 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
     expires = 0
     feedback = message
     autoHall = ''
+    recalling = false
     loading = false
     reuseBusy = false
-    const homeButton = $('[data-act=wechat]')
-    if (homeButton) homeButton.innerHTML = i('key') + '微信取钥'
+    if ($('.hero [data-act=wechat]')) render()
     redraw()
     await release(ticket)
   }
@@ -230,11 +425,12 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
   }
   async function begin(action, text) {
     if (loading || receipt || !visible()) return
-    if (action !== 'paste' && $('#key')?.value.trim()) throw Error('请先清空手动输入，再接收新链接。')
+    if (!['paste', 'manual'].includes(action) && $('#key')?.value.trim())
+      throw Error('请先清空手动输入，再接收新链接。')
     loading = true
     const id = ++revision
     feedback = ''
-    autoHall = $('#intake-auto')?.checked ? current() : ''
+    autoHall = action === 'manual' || $('#intake-auto')?.checked ? current() : ''
     try {
       await releaseQueue
       if (id !== revision) return
@@ -252,6 +448,8 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
   }
   async function action(name) {
     if (name === 'guide') help()
+    else if (name === 'remember') remember()
+    else if (name === 'erase') erase()
     else if (name === 'forget') await clear()
     else if (name === 'current' || name === 'next') await begin(name)
   }
@@ -296,6 +494,12 @@ export function linkDesk({ api, meta, day, draft, button, ib, esc, modal, toast,
   })
   return {
     view,
+    dashboard,
+    savedReady,
+    recall,
+    manual: () => begin('manual', $('#key').value),
+    supported,
+    recalled: () => !!receipt?.recalled,
     tick,
     action,
     field,

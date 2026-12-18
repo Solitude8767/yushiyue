@@ -26,6 +26,7 @@ def self_test(store, file):
 
     from ysy.model import DEFAULT, HOST, SLOTS, now
     from ysy.provider import LiveProvider
+    from ysy.remembered import RememberedKey
     from ysy.webapp import make_app
 
     def offline(*args, **kwargs):
@@ -127,6 +128,19 @@ def self_test(store, file):
             client.close()
         c.post("/api/links/forget", json=token)
         checks["receipt_cleared"] = c.post("/api/links/status", json=token).status_code == 410
+        if os.name == "nt":
+            # run() always receives a fresh TemporaryDirectory for either test mode.
+            local = RememberedKey(store.root)
+            checks["empty_slot"] = local.status()["state"] == "empty"
+            record = local.save(marker, 1)
+            reopened = RememberedKey(store.root)
+            checks["local_protection"] = (
+                marker.encode() not in local.path.read_bytes()
+                and reopened.recall(record["id"])[0] == marker
+                and marker not in c.get("/api/backup").text
+            )
+            reopened.erase(record["id"])
+            checks["local_forget"] = not local.path.exists()
     finally:
         engine.shutdown()
     result = {"version": VERSION, "ok": all(checks.values()), "checks": checks}
@@ -146,8 +160,8 @@ def run(args, root):
                 ctypes.windll.user32.MessageBoxW(
                     None,
                     "已有羽时约在运行，已请求显示该窗口。\n\n"
-                    "如果标题没有「HTTP版」，请先确认没有等待或执行中的任务，"
-                    "在原版托盘菜单中选择「退出…」→「退出程序」，再打开 HTTP 版。仅最小化不能切换。",
+                    "如果标题没有「7.2 HTTP版」，请先确认没有等待或执行中的任务，"
+                    "在原版托盘菜单中选择「退出…」→「退出程序」，再打开 7.2 HTTP 版。仅最小化不能切换。",
                     APP_NAME,
                     0x40,
                 )

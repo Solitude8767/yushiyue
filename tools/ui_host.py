@@ -11,6 +11,7 @@ from ysy.engine import Engine
 from ysy.intake import LinkInbox, tomorrow
 from ysy.model import HOST, SLOTS, Problem, venue_link
 from ysy.provider import DemoProvider, QueryError
+from ysy.remembered import RememberedKey
 from ysy.store import Store
 from ysy.webapp import Host
 
@@ -72,7 +73,8 @@ with tempfile.TemporaryDirectory(prefix="yu-browser-") as temp:
     db = Store(temp)
     engine = Engine(db, make_client=local_client, demo_timing=(0.25, 2.5))
     source = SyntheticClipboard()
-    host = Host(engine, inbox=LinkInbox(source, interval=0.03))
+    slot = RememberedKey(temp) if sys.platform == "win32" else None
+    host = Host(engine, inbox=LinkInbox(source, interval=0.03, vault=slot))
     print(host.start(), flush=True)
     try:
         for text in sys.stdin:

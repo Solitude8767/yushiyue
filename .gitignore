@@ -12,6 +12,8 @@ machine_code*.txt
 *secret*
 *.db*
 *.sqlite*
+*.dpapi
+.ys-key-*.tmp
 *.log
 log/
 logs/

@@ -207,14 +207,14 @@ def test_reject_alien_origin_after_restart(api):
 @pytest.mark.parametrize("mismatch", [True, False])
 def test_stage_verified_update(tmp_path, monkeypatch, mismatch):
     sample = b"offline mock release"
-    tag = "v7.1.2"
+    tag = "v7.2.1"
     obj = {
         "tag_name": tag,
         "assets": [
             {
                 "id": 1,
                 "size": len(sample),
-                "name": "YuShiYue-v7.1.2-Windows-x64.zip",
+                "name": "YuShiYue-v7.2.1-Windows-x64.zip",
                 "digest": "sha256:" + hashlib.sha256(sample).hexdigest(),
             }
         ],

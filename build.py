@@ -108,7 +108,7 @@ def main():
         archive = CArchiveReader(str(exe))
         pyz = next(n for n in archive.toc if n.lower().endswith(".pyz"))
         names = set(archive.toc) | set(archive.open_embedded_archive(pyz).toc)
-        if not {"ysy.engine", "ysy.intake", "ysy.clipboard"} <= names:
+        if not {"ysy.engine", "ysy.intake", "ysy.clipboard", "ysy.remembered"} <= names:
             raise RuntimeError("未找到完整预约引擎与链接接收组件")
         embedded = {n.replace(chr(92), "/"): n for n in archive.toc}
         for filename in expected:

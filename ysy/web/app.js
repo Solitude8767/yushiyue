@@ -177,7 +177,7 @@ function nav() {
       )
       .join('')
   $('#sidebar').innerHTML =
-    `<button class="brand" data-act="go" data-value="home" aria-label="羽时约 HTTP版 控制中心">${logo}<span>羽时约<small>HTTP 版</small></span></button>
+    `<button class="brand" data-act="go" data-value="home" aria-label="羽时约 HTTP版 控制中心">${logo}<span>羽时约<small>HTTP 预览版</small></span></button>
   <nav><div class="nav-label">工作区</div>${group(['home', 'calendar', 'tasks', 'history', 'templates'])}
   <div class="nav-label">管理</div>${group(['logs', 'settings'])}</nav>
   <div class="side-foot"><div class="side-status"><span class="led"></span><span id="status-line">本机服务已连接</span></div>
@@ -294,19 +294,21 @@ function home() {
     ['ok', '今日已确认', ok, 'history', '今日新建的正式任务 · 块'],
     ['warn', '待核对', pending.length, 'unknowns', '核对前不重复提交'],
   ]
+  const importCaption = intake?.reusable() ? '复用凭据' : intake?.savedReady() ? '重新导入' : '微信取钥'
   const lead = next
     ? `<div class="eyebrow"><b></b>${live(next) ? '正式预约' : demoLabel}　/　${active(next) && next.status !== 'waiting' ? '当前任务' : '下一项预约'}</div>
      <h2 class="digits">${next.status === 'waiting' ? `<span data-time="${next.runtime}">${countDown(next.runtime)}</span>` : meta.status[next.status]}</h2>
      <p>${next.date}　${hallName(next.hall)}　${next.slot}</p>
-     <div class="hero-links">${button('查看任务', 'detail', 'arrow', 'btn lime', next.id)}${button(intake?.reusable() ? '复用凭据' : '微信取钥', 'wechat', 'key', 'btn ghost')}</div>`
+     <div class="hero-links">${button('查看任务', 'detail', 'arrow', 'btn lime', next.id)}${button(importCaption, 'wechat', 'key', 'btn ghost')}</div>`
     : `<div class="eyebrow"><b></b>羽毛球　/　场地预约</div>
     <h2>下一场，何时见？</h2><p>选好场馆和时段，定时开始预约。</p>
-    <div class="hero-links">${button('选择场地', 'go', 'calendar', 'btn lime', 'calendar')}${button(intake?.reusable() ? '复用凭据' : '微信取钥', 'wechat', 'key', 'btn ghost')}${button('快速演练', 'quick', 'play', 'btn ghost')}</div>`
+    <div class="hero-links">${button('选择场地', 'go', 'calendar', 'btn lime', 'calendar')}${button(importCaption, 'wechat', 'key', 'btn ghost')}${button('快速演练', 'quick', 'play', 'btn ghost')}</div>`
   const recent = [...jobs.filter((j) => !ended(j)), ...jobs.filter(ended)].slice(0, 4)
   return `<div class="overview">
     <section class="hero">${courtArt}<div class="hero-text">${lead}</div></section>
     <section class="card metrics">${metrics.map(([iconName, name, value, target, description]) => `<button data-act="metric" data-value="${target}"><span class="metric-icon ${iconName}">${i(iconName, 21)}</span><span class="metric-name"><strong>${name}</strong><small>${description}</small></span><b>${pad(value)}</b>${i('right', 15)}</button>`).join('')}</section>
     </div>
+    ${intake?.dashboard(makeDraft().hall) || ''}
     ${pending.length ? notice('有 ' + pending.length + ' 项提交尚无可靠回执。' + button('前往核对', 'metric', '', 'link', 'unknowns'), true) : ''}
     <div class="overview bottom"><section class="card content">${panelTitle('近期任务', button('查看全部', 'go', 'right', 'link', 'tasks'))}
     ${recent.length ? recent.map(row).join('') : empty('tasks', '还没有预约任务', '先用演练熟悉从选场到查看回执的流程，不会访问预约平台。', button('试一次演练', 'quick', 'play', 'btn'))}</section>
@@ -458,8 +460,8 @@ function reviewStart() {
               ) +
               '<label class="checkbox"><input type="checkbox" id="confirm-repeat">我确实需要追加预约。</label>'
             : '') +
-          (intake.reusable()
-            ? notice('当前复用之前检查的凭据。切换过微信账号时，请取消并重新取钥。', true)
+          (intake.reusable() || intake.recalled()
+            ? notice('正在复用上次的凭据，无法识别当前微信账号。如已换号，请取消并重新导入。', true)
             : '') +
           notice(httpRisk + '正式预约可能产生订单或费用。如未收到回执，请先核对官方记录。', true) +
           '<label class="checkbox"><input id="confirm-live" type="checkbox">我已核对账号和计划，同意用 HTTP 明文发送密钥并按规则预约。</label>'
@@ -762,8 +764,8 @@ function settings() {
       <div class="path"><small>本地数据目录</small><p>${esc(meta.directory)}</p></div>
       ${meta.desktop ? button('打开数据目录', 'folder', 'folder') : ''}
       </section><section class="card content form-stack">${panelTitle('关于羽时约', button('关于', 'about', 'info', 'link'))}
-      <div class="brand-block">${logo}<div><strong>羽时约 HTTP版</strong><small>Windows · v${meta.version}</small></div></div>
-      <p>本地 HTTP 兼容版。手动检查更新使用已登录的 GitHub CLI，只查询私密仓库的正式版。</p>
+      <div class="brand-block">${logo}<div><strong>羽时约 HTTP版</strong><small>本地预览 · v${meta.version}</small></div></div>
+      <p>一键取钥复用已保存的场馆密钥，不读取微信账号。手动检查更新只用 GitHub CLI 查询私密仓库的正式版。</p>
       <div class="flex">${button('检查更新', 'updates', 'refresh') + button('发行版本', 'releases', 'arrow', 'link')}</div>
       <div id="version-result" role="status"></div></section>
       </div></div>`
@@ -786,8 +788,9 @@ function closeWindow() {
 window.yuClose = closeWindow
 function showAbout() {
   modal(
-    '羽时约 HTTP版 · v' + meta.version,
+    '羽时约 HTTP版 · 预览 v' + meta.version,
     `<video controls muted playsinline preload="metadata" src="/ui/brand.mp4" aria-label="羽时约品牌短片"></video>
+   <p>一键取钥只复用你自愿记住的密钥，不会从微信后台取新密钥。切换账号前请在控制中心忘记本机密钥。</p>
    <p>${httpRisk} 离线演练不会联系场馆。</p>
    <p>正式预约使用北京时间。电脑休眠、断网或退出程序都会影响定时执行。请以平台实际订单为准。</p>`,
     button('知道了', 'dismiss', '', 'btn primary'),
@@ -848,13 +851,17 @@ async function handle(act, v, el) {
       await refresh(true)
       toast('已刷新。')
       break
+    case 'recall':
     case 'wechat':
-      go('calendar')
-      draft.mode = 'live'
-      draft.instant = false
-      draft.date = nextDay(draft.clock)
-      render()
+      if (act === 'wechat' || page !== 'calendar') {
+        go('calendar')
+        draft.mode = 'live'
+        draft.instant = false
+        draft.date = nextDay(draft.clock)
+        render()
+      }
       $('#intake-panel')?.scrollIntoView({ block: 'nearest' })
+      if (act === 'recall') await intake.recall(v)
       break
     case 'intake':
       await intake.action(v)
@@ -922,6 +929,11 @@ async function handle(act, v, el) {
           if (intake.imported()) {
             closeModal()
             await intake.verify()
+            return
+          }
+          if (intake.supported()) {
+            closeModal()
+            await intake.manual()
             return
           }
           const res = await api('check', {
@@ -1188,6 +1200,7 @@ document.addEventListener('click', async (e) => {
   if (!el || el.disabled || busy) return
   const { act, value } = el.dataset
   busy = true
+  document.body.setAttribute('aria-busy', 'true')
   el.setAttribute('aria-busy', 'true')
   try {
     await handle(act, value || '', el)
@@ -1195,6 +1208,7 @@ document.addEventListener('click', async (e) => {
     showError(error)
   } finally {
     busy = false
+    document.body.removeAttribute('aria-busy')
     el.removeAttribute('aria-busy')
   }
 })
@@ -1264,7 +1278,21 @@ async function init() {
     meta = await api('meta')
     if (meta.venue_scheme !== 'http') throw Error('场馆连接方式与当前界面不匹配。')
     await api('links/forget', { reset: true })
-    intake ??= linkDesk({ api, meta, day, draft: () => draft, button, ib, esc, modal, toast, token })
+    intake ??= linkDesk({
+      api,
+      meta,
+      day,
+      draft: () => draft,
+      button,
+      ib,
+      esc,
+      modal,
+      toast,
+      token,
+      confirmBox,
+      closeModal,
+      render,
+    })
     await refresh(true)
     go('home')
     document.body.dataset.ready = 'true'

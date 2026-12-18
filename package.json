@@ -1,6 +1,6 @@
 {
   "name": "yushiyue-desktop-ui-checks",
-  "version": "7.1.1",
+  "version": "7.2.0",
   "private": true,
   "description": "Optional local UI checks only. The Windows client does not need Node.js.",
   "scripts": {
