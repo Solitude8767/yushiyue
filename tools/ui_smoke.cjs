@@ -58,7 +58,7 @@ async function inspect(tag) {
   const overflow = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        'main, aside, header,.card, .cell>button,.nav-item,.batch-title,.btn,.wrap,.one-slot,.one-copy,.one-dialog',
+        'main, aside, header,.card, .cell>button,.nav-item,.batch-title,.btn,.wrap,.one-slot,.one-copy,.one-dialog,.timing-hint,.timing-control',
       ),
     ]
       .filter((e) => e.clientWidth && e.scrollWidth - e.clientWidth > 3)
@@ -116,7 +116,7 @@ async function inspect(tag) {
   await shot('#sidebar', 'nav')
   assert.match(await page.title(), /羽时约 HTTP版/)
   assert.match(await page.textContent('.brand small'), /HTTP 版/)
-  assert.match(await page.textContent('.side-info'), /7\.2\.0/)
+  assert.match(await page.textContent('.side-info'), /7\.3\.0/)
   ok('initial dashboard with distinct HTTP edition and version')
   if (!process.env.YU_CHROMIUM) {
     await click('about')
@@ -237,7 +237,46 @@ async function inspect(tag) {
   await click('dismiss')
   ok('filtered CSV and counts')
   await go('settings')
+  const readTiming = () =>
+    page.locator('#timing-card input[type=number]').evaluateAll((xs) => xs.map((x) => x.valueAsNumber))
+  assert.deepEqual(await readTiming(), [3, 150, 30])
+  assert.deepEqual(await page.locator('.timing-control b').allTextContents(), ['s', 'ms', 's'])
+  assert.equal(await page.locator('#poll-preview').textContent(), '150 ms = 0.15 秒')
+  assert.equal(await page.getAttribute('#pref-interval', 'step'), '1')
+  await page.waitForSelector('#toast.show', { state: 'hidden' })
+  await shot('#timing-card', 'timing-default')
+  for (const width of [1360, 1120, 980, 940, 820, 700, 480, 390]) {
+    await page.setViewportSize({ width, height: 760 })
+    await page.fill('#pref-interval', '60000')
+    await inspect('timing-max-' + width)
+    if (width === 940) await shot('#timing-card', 'timing-940')
+    if (width === 390) await shot('#timing-card', 'timing-narrow')
+  }
+  await page.setViewportSize({ width: 1360, height: 840 })
+  ok('formal defaults 3 s / 150 ms / 30 s with ms conversion in 8 widths')
+  const savedParams = []
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/settings') savedParams.push(r.postDataJSON())
+  })
+  for (const bad of ['', '99', '150.5', '60001']) {
+    await page.fill('#pref-interval', bad)
+    await click('save-prefs')
+    await page.waitForFunction(() => document.querySelector('#toast.show')?.textContent.includes('轮询间隔'))
+    assert.equal(await page.getAttribute('#pref-interval', 'aria-invalid'), 'true')
+    assert.equal(savedParams.length, 0)
+  }
   await click('pref-court', 'Y3')
+  await page.uncheck('#notify')
+  await page.fill('#pref-timeout', '11')
+  await page.fill('#pref-max_wait', '58')
+  await click('timing-reset')
+  assert.deepEqual(await readTiming(), [3, 150, 30])
+  assert.equal(await page.isChecked('#notify'), false)
+  assert.equal(savedParams.length, 0)
+  await page.check('#notify')
+  ok('invalid timing never submitted, reset only changes the three pending fields')
+  await page.fill('#pref-interval', '397')
+  assert.equal(await page.textContent('#poll-preview'), '397 ms = 0.397 秒')
   await page.fill('#pref-timeout', '8')
   await click('save-prefs')
   await page.waitForFunction(() => document.querySelector('#toast.show')?.textContent.includes('已保存设置'))
@@ -248,6 +287,12 @@ async function inspect(tag) {
   assert.ok(!backup.includes('SYNTHETIC_MARKER'))
   assert.deepEqual(obj.settings.priorities.Y, [4, 5, 3])
   assert.equal(obj.settings.timeout, 8)
+  assert.equal(obj.settings.interval_ms, 397)
+  assert.equal(obj.settings.interval, 1)
+  assert.equal(savedParams[0].interval_ms, 397)
+  assert.ok(!('interval' in savedParams[0]))
+  await page.waitForSelector('#toast.show', { state: 'hidden' })
+  await shot('#timing-card', 'timing-saved-dark')
   await go('templates')
   await click('delete-plan')
   await modalOK()
@@ -267,6 +312,21 @@ async function inspect(tag) {
   }
   ok('durable settings, dark mode and backup restore')
   await go('settings')
+  assert.deepEqual(await readTiming(), [8, 397, 30])
+  const old7 = structuredClone(obj)
+  delete old7.settings.interval_ms
+  old7.settings.interval = 2
+  await page.setInputFiles('#restore-file', {
+    name: 'ys-1-legacy.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(old7)),
+  })
+  await modalOK()
+  await page.waitForSelector('dialog', { state: 'hidden' })
+  assert.deepEqual(await readTiming(), [8, 2000, 30])
+  await page.waitForSelector('#toast.show', { state: 'hidden' })
+  await shot('#timing-card', 'timing-legacy-seconds')
+  ok('exact ms retained on restore and reload; previous whole seconds multiplied by 1000')
   const old = {
     version: 1,
     advanced: {
@@ -274,7 +334,7 @@ async function inspect(tag) {
         ['A', 'G', 'Y'].map((h) => [h, { selected_places: [2, 3], priority: [3, 2] }]),
       ),
       request_timeout: 3,
-      poll_interval_ms: 100,
+      poll_interval_ms: 275,
       max_wait_available_seconds: 30,
     },
   }
@@ -285,9 +345,18 @@ async function inspect(tag) {
   })
   await modalOK()
   await page.waitForSelector('dialog', { state: 'hidden' })
-  assert.equal(await page.inputValue('#pref-interval'), '1')
+  assert.deepEqual(await readTiming(), [3, 275, 30])
+  await click('timing-reset')
+  assert.deepEqual(await readTiming(), [3, 150, 30])
+  await click('save-prefs')
+  await page.waitForFunction(() => document.querySelector('#toast.show')?.textContent.includes('已保存设置'))
+  await page.reload()
+  await page.waitForSelector('body[data-ready=true]')
+  await go('settings')
+  assert.deepEqual(await readTiming(), [3, 150, 30])
+  await shot('#timing-card', 'timing-default-dark')
   assert.ok((await page.locator('#venue-A .prior').textContent()).includes('3 → 2'))
-  ok('legacy settings migration')
+  ok('v6 275 ms stays 275 ms; restoring the defaults survives restart')
   await go('logs')
   await page.waitForSelector('.event')
   const log = await download('logs-export', 'logs.csv')
@@ -377,7 +446,9 @@ async function inspect(tag) {
   await page.waitForSelector('#confirm-live')
   assert.equal(await page.isChecked('#confirm-live'), false)
   assert.match(await page.textContent('dialog .checkbox'), /HTTP 明文/)
+  assert.equal(await page.textContent('#review-timing'), '超时 3 s · 轮询 150 ms · 最长等待 30 s')
   await shot('dialog', 'http-confirm')
+  ok('final live confirmation shows exact timing values and does not submit')
   await click('dismiss')
   ok('one-shot copy, no raw link, independent verification and booking consent')
   await page.check('#intake-keep')

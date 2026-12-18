@@ -14,7 +14,20 @@ from werkzeug.serving import WSGIRequestHandler, make_server
 
 from . import VENUE_SCHEME, VERSION, updates
 from .intake import LinkInbox
-from .model import ACTIVE, DEFAULT, HALLS, SCENARIOS, SLOTS, STATUS, Problem, check, enum, now, obj
+from .model import (
+    ACTIVE,
+    DEFAULT,
+    HALLS,
+    SCENARIOS,
+    SLOTS,
+    STATUS,
+    TIMING_LIMITS,
+    Problem,
+    check,
+    enum,
+    now,
+    obj,
+)
 
 WEB = Path(__file__).resolve().parent / "web"
 
@@ -110,6 +123,7 @@ def make_app(engine, secret, origin, desktop=None, inbox=None):
             active=sorted(ACTIVE),
             scenarios=SCENARIOS,
             defaults=DEFAULT,
+            timing_limits=TIMING_LIMITS,
             desktop=bool(desktop),
             receive_link=inbox.source is not None,
             receive_seconds=inbox.wait,

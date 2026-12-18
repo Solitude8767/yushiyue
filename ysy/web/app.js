@@ -439,6 +439,7 @@ function summaryTable(p) {
   return `<dl class="definition"><dt>目标</dt><dd>${p.date} · ${hallName(p.hall)}</dd>
     <dt>执行时间</dt><dd>${esc(runText(p))}（北京时间）</dd>
     <dt>时段与数量</dt><dd>${slotsText(p.order)}</dd>
+    ${live(p) ? `<dt>任务参数</dt><dd id="review-timing">超时 ${state.settings.timeout} s · 轮询 ${state.settings.interval_ms} ms · 最长等待 ${state.settings.max_wait} s</dd>` : ''}
     <dt>场地顺序</dt><dd>${p.priority.join(' → ')}</dd><dt>策略</dt><dd>${p.policy === 'allow' ? '允许部分成功' : '候选够数再开始，可能部分成交'}</dd></dl>`
 }
 function reviewStart() {
@@ -731,6 +732,39 @@ async function loadLogs() {
     if (gen !== logGeneration && page === 'logs') void loadLogs()
   }
 }
+// Only the poll delay is in milliseconds. The desktop service supplies all bounds and defaults.
+const timingFields = [
+  ['timeout', 'timeout', '请求超时', 's'],
+  ['interval_ms', 'interval', '轮询间隔', 'ms'],
+  ['max_wait', 'max_wait', '最长等待', 's'],
+]
+function timingField(values, [key, id, title, unit]) {
+  const [min, max] = meta.timing_limits[key]
+  return `<label class="field">
+    <span>${title}</span>
+    <span class="timing-control">
+      <input id="pref-${id}" type="number" required step="1" min="${min}" max="${max}" value="${values[key]}" inputmode="numeric" aria-label="${title}（${unit}）" aria-describedby="range-${id}">
+      <b aria-hidden="true">${unit}</b>
+    </span>
+    <small id="range-${id}">${min}–${max} ${unit}</small>
+  </label>`
+}
+function readTiming() {
+  const next = {}
+  for (const [key, id, title, unit] of timingFields) {
+    const input = $('#pref-' + id)
+    if (!input.validity.valid || !Number.isInteger(input.valueAsNumber)) {
+      input.setAttribute('aria-invalid', 'true')
+      input.focus()
+      throw Error(`${title}请填写 ${input.min}–${input.max} ${unit} 之间的整数。`)
+    }
+    next[key] = input.valueAsNumber
+  }
+  return next
+}
+function pollHint(ms) {
+  return `${ms} ms = ${ms / 1000} 秒`
+}
 function settings() {
   const s = prefs
   return `<div class="book-layout"><div class="stack"><section class="card content">
@@ -741,20 +775,9 @@ function settings() {
           `<div class="settings-court"><h3>${h}</h3><div id="venue-${k}">${courts(s.priorities[k], k, true)}</div></div>`,
       )
       .join('')}</section>
-    <section class="card content form-stack">${panelTitle('正式任务参数', '', '仅对新建的正式任务生效，遵守场馆平台的使用约定。')}
-      <div class="fields three">${[
-        ['timeout', '请求超时', 2, 30],
-        ['interval', '查询间隔', 1, 60],
-        ['max_wait', '最长等待', 5, 600],
-      ]
-        .map(([k, title, min, max]) =>
-          label(
-            title + '（秒）',
-            `<input id="pref-${k}" type="number" min="${min}" max="${max}" step="1" value="${s[k]}">`,
-            min + '–' + max + ' 秒',
-          ),
-        )
-        .join('')}</div>
+    <section class="card content form-stack" id="timing-card">${panelTitle('正式任务参数', button('恢复默认参数', 'timing-reset', 'refresh', 'link'), '保存后对新建任务生效，不改变正在运行或等待的任务。')}
+      <div class="fields three">${timingFields.map((spec) => timingField(s, spec)).join('')}</div>
+      <div class="timing-hint">${i('clock', 16)}<div><output id="poll-preview" for="pref-interval">${pollHint(s.interval_ms)}</output><span>每轮结束后再等待，遇到平台限流会停止。</span></div></div>
       <label class="checkbox"><input type="checkbox" id="notify" ${s.notify ? 'checked' : ''}>批次结束时发送 Windows 托盘通知</label>
       ${button('保存设置', 'save-prefs', 'check', 'btn primary')}</section></div>
     <div class="stack"><section class="card content form-stack">${panelTitle('偏好与数据')}
@@ -1115,10 +1138,17 @@ async function handle(act, v, el) {
       for (const h of Object.keys(meta.halls))
         $('#venue-' + h).innerHTML = courts(prefs.priorities[h], h, true)
       break
+    case 'timing-reset':
+      for (const [key, id] of timingFields) {
+        const input = $('#pref-' + id)
+        input.value = meta.defaults[key]
+        input.removeAttribute('aria-invalid')
+      }
+      $('#poll-preview').textContent = pollHint(meta.defaults.interval_ms)
+      toast('已填入默认参数，点击「保存设置」后生效。')
+      break
     case 'save-prefs':
-      for (const k of ['timeout', 'interval', 'max_wait']) prefs[k] = Number($('#pref-' + k).value)
-      prefs.notify = $('#notify').checked
-      await api('settings', prefs)
+      prefs = await api('settings', { ...prefs, ...readTiming(), notify: $('#notify').checked })
       await refresh(true)
       toast('已保存设置，新任务将使用这些参数。')
       break
@@ -1212,6 +1242,15 @@ document.addEventListener('click', async (e) => {
     el.removeAttribute('aria-busy')
   }
 })
+document.addEventListener('input', (e) => {
+  const input = e.target
+  if (!input.matches('#timing-card input[type=number]')) return
+  input.removeAttribute('aria-invalid')
+  if (input.id === 'pref-interval')
+    $('#poll-preview').textContent = input.validity.valid
+      ? pollHint(input.valueAsNumber)
+      : '请填写有效的毫秒整数'
+})
 document.addEventListener('change', async (e) => {
   const { id, value } = e.target
   if (id === 'task-mode') {
@@ -1242,7 +1281,7 @@ document.addEventListener('change', async (e) => {
         confirmBox(
           '迁移 v6 设置？',
           notice(
-            '仅迁移场地顺序、超时、查询间隔及最长等待时间。查询间隔向上取整且最少 1 秒。保留 v7 方案、主题和通知设置。',
+            '仅迁移场地顺序、请求超时、轮询间隔和最长等待。保留原毫秒值，超出允许范围时按边界调整。保留 v7 方案、主题和通知设置。',
             true,
           ),
           '确认迁移',
@@ -1258,7 +1297,7 @@ document.addEventListener('change', async (e) => {
       }
       confirmBox(
         '恢复配置备份？',
-        notice('将替换当前设置和全部常用方案。不改变现有任务或预约记录。', true),
+        notice('将替换设置和全部常用方案。旧版秒数会自动换算为毫秒。不改变已有任务或预约记录。', true),
         '恢复',
         async () => {
           await api('restore', data)

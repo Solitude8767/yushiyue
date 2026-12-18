@@ -8,11 +8,32 @@ import threading
 import uuid
 from pathlib import Path
 
-from .model import ACTIVE, DEFAULT, check, now, obj, options, stamp, template
+from .model import ACTIVE, DEFAULT, TIMING_LIMITS, check, now, number, obj, options, stamp, template
 
 
 def encode(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def _compatible_settings(value):
+    """Keep a rounded-up seconds field for 7.0–7.2; never use it for new tasks."""
+    return {**value, "interval": (value["interval_ms"] + 999) // 1000}
+
+
+def _read_settings(data):
+    """Only disk and backup input may contain the legacy whole-seconds field."""
+    values = dict(obj(data))
+    seconds = None
+    if "interval" in values:
+        seconds = number(values.pop("interval"), 1, 60, "旧版轮询间隔秒数")
+        values.setdefault("interval_ms", seconds * 1000)
+    clean = options(values)
+    if seconds is not None:
+        check(
+            _compatible_settings(clean)["interval"] == seconds,
+            "配置中的秒与毫秒字段不匹配，请重新导出配置。",
+        )
+    return clean
 
 
 class Store:
@@ -141,10 +162,12 @@ class Store:
     def preferences(self):
         with self.lock:
             row = self.db.execute("SELECT body FROM prefs WHERE id=1").fetchone()
-            return options(json.loads(row[0]) if row else DEFAULT)
+            return _read_settings(json.loads(row[0])) if row else options(DEFAULT)
 
     def _set(self, data):
-        self.db.execute("INSERT OR REPLACE INTO prefs VALUES(1,?)", (encode(data),))
+        self.db.execute(
+            "INSERT OR REPLACE INTO prefs VALUES(1,?)", (encode(_compatible_settings(data)),)
+        )
 
     def settings(self, data):
         value = options(data)
@@ -192,7 +215,11 @@ class Store:
 
     def backup(self):
         with self.lock:
-            return {"format": "ys-1", "settings": self.preferences(), "templates": self.templates()}
+            return {
+                "format": "ys-1",
+                "settings": _compatible_settings(self.preferences()),
+                "templates": self.templates(),
+            }
 
     def import_legacy(self, data):
         """只迁移旧版白名单字段，保留新版方案与显示设置。"""
@@ -212,14 +239,16 @@ class Store:
                 new["priorities"][h] = list(
                     dict.fromkeys([x for x in ordered if x in selected] + selected)
                 )
-            for oldname, key, scale, lo, hi in [
-                ("request_timeout", "timeout", 1, 2, 30),
-                ("poll_interval_ms", "interval", 1000, 1, 60),
-                ("max_wait_available_seconds", "max_wait", 1, 5, 600),
+            # v6 already uses milliseconds; retain sub-second precision.
+            for oldname, key in [
+                ("request_timeout", "timeout"),
+                ("poll_interval_ms", "interval_ms"),
+                ("max_wait_available_seconds", "max_wait"),
             ]:
+                lo, hi = TIMING_LIMITS[key]
                 x = old.get(oldname)
                 check(type(x) in (int, float) and 0 < x <= 10000000, "旧版运行参数无效。")
-                new[key] = min(hi, max(lo, math.ceil(x / scale)))
+                new[key] = min(hi, max(lo, math.ceil(x)))
             return self.settings(new)
 
     def restore(self, data):
@@ -227,7 +256,7 @@ class Store:
 
         obj(data)
         check(data.get("format") == "ys-1", "请选择羽时约 v7 导出的配置文件。")
-        settings = options(data.get("settings"))
+        settings = _read_settings(data.get("settings"))
         items = data.get("templates")
         check(type(items) is list and len(items) <= 50, "方案列表格式有误。")
         clean = {}

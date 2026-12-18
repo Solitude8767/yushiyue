@@ -252,7 +252,16 @@ class Engine:
         first = b.jobs[0]
         run = datetime.fromisoformat(first["runtime"])
         demo = first["mode"] == "demo"
-        interval, limit = self.demo_timing if demo else (b.settings["interval"], b.settings["max_wait"])
+        # Both the shared feed and cancellable wait use seconds. Convert exactly once;
+        # the independent demo clock, timeout and execution window remain in seconds.
+        interval, limit = (
+            self.demo_timing
+            if demo
+            else (
+                b.settings["interval_ms"] / 1000.0,
+                b.settings["max_wait"],
+            )
+        )
         reminded = False
         while self._remaining(b):
             delay = (run - now()).total_seconds()

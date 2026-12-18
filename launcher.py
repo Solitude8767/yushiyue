@@ -72,7 +72,24 @@ def self_test(store, file):
         checks["recoverable"] = (
             c.post(f"/api/tasks/{key}/resolve", json={"confirmed": False}).json["status"] == "failed"
         )
-        checks["settings"] = c.post("/api/restore", json=c.get("/api/backup").json).status_code == 200
+        backup = c.get("/api/backup").json
+        checks["settings"] = c.post("/api/restore", json=backup).status_code == 200
+        config = c.get("/api/state").json["settings"]
+        checks["poll_defaults"] = (config["timeout"], config["interval_ms"], config["max_wait"]) == (
+            3,
+            150,
+            30,
+        )
+        checks["poll_backup"] = (
+            backup["settings"]["interval"] == 1 and backup["settings"]["interval_ms"] == 150
+        )
+        adjusted = dict(config, interval_ms=215)
+        checks["poll_roundtrip"] = (
+            c.post("/api/settings", json=adjusted).status_code == 200
+            and c.get("/api/state").json["settings"]["interval_ms"] == 215
+            and c.post("/api/restore", json=backup).status_code == 200
+            and c.get("/api/state").json["settings"] == config
+        )
         link = f"http://{HOST}/weixinordernewv7.aspx?lxbh=A&wxkey=TEST_ONLY_LINK%2Babc"
         r = c.post("/api/links/open", json=dict(action="paste", confirm_import=True, link=link))
         checks["link"] = r.status_code == 200 and r.json["state"] == "ready" and r.json["hall"] == "A"
@@ -99,6 +116,7 @@ def self_test(store, file):
                 url.scheme != "http"
                 or url.netloc != HOST
                 or url.path != ("/GetForm.aspx" if get else "/HomefuntionV2json.aspx")
+                or kwargs["timeout"] != 3
                 or kwargs["allow_redirects"]
                 or kwargs.get("proxies")
                 or fields.get("wxkey") != [marker]
@@ -160,8 +178,8 @@ def run(args, root):
                 ctypes.windll.user32.MessageBoxW(
                     None,
                     "已有羽时约在运行，已请求显示该窗口。\n\n"
-                    "如果标题没有「7.2 HTTP版」，请先确认没有等待或执行中的任务，"
-                    "在原版托盘菜单中选择「退出…」→「退出程序」，再打开 7.2 HTTP 版。仅最小化不能切换。",
+                    "如果标题没有「7.3 HTTP版」，请先确认没有等待或执行中的任务，"
+                    "在原版托盘菜单中选择「退出…」→「退出程序」，再打开 7.3 HTTP 版。仅最小化不能切换。",
                     APP_NAME,
                     0x40,
                 )

@@ -36,10 +36,15 @@ STATUS = {
     "interrupted": "执行中断",
 }
 ACTIVE = frozenset(("waiting", "querying", "submitting", "stopping"))
+TIMING_LIMITS = {
+    "timeout": (2, 30),  # seconds
+    "interval_ms": (100, 60_000),
+    "max_wait": (5, 600),  # seconds
+}
 DEFAULT = {
     "priorities": {"A": [1, 2, 3, 4, 5, 6, 7], "Y": [4, 5], "G": [2, 3, 4, 5, 6, 7, 8, 1]},
-    "timeout": 6,
-    "interval": 2,
+    "timeout": 3,
+    "interval_ms": 150,
     "max_wait": 30,
     "notify": True,
     "theme": "light",
@@ -95,7 +100,9 @@ def courts(values):
 
 
 def options(data):
+    """Canonical settings for the UI and engine: only the poll delay is in ms."""
     data = obj(data)
+    check("interval" not in data, "请使用毫秒字段 interval_ms；旧配置请通过导入功能恢复。")
     priorities = obj(data.get("priorities"))
     check(type(data.get("notify")) is bool, "请检查通知设置。")
     template = data.get("default_template", "")
@@ -105,9 +112,9 @@ def options(data):
     )
     return {
         "priorities": {h: courts(priorities.get(h)) for h in HALLS},
-        "timeout": number(data.get("timeout"), 2, 30, "请求超时秒数"),
-        "interval": number(data.get("interval"), 1, 60, "查询间隔秒数"),
-        "max_wait": number(data.get("max_wait"), 5, 600, "最长等待秒数"),
+        "timeout": number(data.get("timeout"), *TIMING_LIMITS["timeout"], "请求超时秒数"),
+        "interval_ms": number(data.get("interval_ms"), *TIMING_LIMITS["interval_ms"], "轮询间隔毫秒数"),
+        "max_wait": number(data.get("max_wait"), *TIMING_LIMITS["max_wait"], "最长等待秒数"),
         "notify": data.get("notify"),
         "theme": enum(data.get("theme"), ("light", "dark"), "主题"),
         "default_template": template,

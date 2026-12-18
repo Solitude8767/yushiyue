@@ -441,6 +441,23 @@ class Desktop:
                             break
                         time.sleep(0.1)
                     results["link_cleared"] = host.inbox.link is None and not slot.path.exists()
+                    click_probe("[data-act=go][data-value=settings]")
+                    wait_for("#pref-interval")
+                    results["poll_ui"] = self.window.evaluate_js(
+                        """document.querySelector('#pref-timeout').value === '3'
+                        && document.querySelector('#pref-interval').value === '150'
+                        && document.querySelector('#pref-max_wait').value === '30'
+                        && document.querySelector('#poll-preview').textContent.includes('0.15 秒')
+                        && document.querySelector('#pref-interval').getAttribute('aria-label').includes('ms')"""
+                    )
+                    self.window.evaluate_js("document.querySelector('#pref-interval').value='253'")
+                    click_probe("[data-act=save-prefs]")
+                    wait_for("body:not([aria-busy=true]) #pref-interval")
+                    results["poll_saved"] = self.store.preferences()["interval_ms"] == 253
+                    click_probe("[data-act=timing-reset]")
+                    click_probe("[data-act=save-prefs]")
+                    wait_for("body:not([aria-busy=true]) #pref-interval")
+                    results["poll_reset"] = self.store.preferences()["interval_ms"] == 150
                     self.window.evaluate_js("window.yuClose()")
                     results["close_dialog"] = self.window.evaluate_js(
                         "!!document.querySelector('dialog[open] [data-act=quit]')"
@@ -458,6 +475,9 @@ class Desktop:
                         and results["link_cleared"]
                         and results["http_edition"]
                         and results["http_consent"]
+                        and results["poll_ui"]
+                        and results["poll_saved"]
+                        and results["poll_reset"]
                         and results["one_click_opt_in"]
                         and results["protected_slot"]
                         and results["one_click_recall"]

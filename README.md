@@ -1,12 +1,28 @@
-# 羽时约 · YuShiYue ｜ 一键复用
+# 羽时约 · YuShiYue ｜ 毫秒轮询
 
-**Windows 羽毛球场地预约助手　·　v7.2.0 正式版　·　HTTP 版**
+**Windows 羽毛球场地预约助手　·　v7.3.0 正式版　·　HTTP 版**
 
 一次选好多个时段，按场地偏好执行；结束后看到的不只是“完成”，而是**订到了哪几块、还差几块、哪些需要去平台核对**。在不输入任何账号信息的情况下，可以完整走一遍离线演练。
 
-**[下载 Windows x64](https://github.com/Solitude8767/yushiyue/releases/download/v7.2.0/YuShiYue-v7.2.0-Windows-x64.zip)** · [v7.2.0 更新说明](https://github.com/Solitude8767/yushiyue/releases/tag/v7.2.0) · [返回 v7.1.1 HTTP 正式版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.1) · [v7.1.0 HTTPS 版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.0)
+**[下载 Windows x64](https://github.com/Solitude8767/yushiyue/releases/download/v7.3.0/YuShiYue-v7.3.0-Windows-x64.zip)** · [v7.3.0 更新说明](https://github.com/Solitude8767/yushiyue/releases/tag/v7.3.0) · [v7.2.0 一键复用](https://github.com/Solitude8767/yushiyue/releases/tag/v7.2.0) · [v7.1.1 HTTP 正式版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.1) · [v7.1.0 HTTPS 版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.0)
 
 [微信取钥图解](docs/微信取钥.md) · [快速使用](docs/快速使用.md) · [版本记录](CHANGELOG.md) · [测试与验收](docs/验收说明.md) · [v6 历史快照](https://github.com/Solitude8767/yushiyue/tree/v6.0.0)
+
+## 7.3：正式任务的轮询间隔改为毫秒
+
+![正式任务参数默认 3 秒、150 毫秒、30 秒](docs/images/7.3-timing.png)
+
+| 设置 | 新默认值 | 可填写范围 | 说明 |
+| --- | ---: | ---: | --- |
+| 请求超时 | 3 s | 2–30 s | 传给单次场馆请求的超时参数，单位仍是秒。 |
+| 轮询间隔 | 150 ms | 100–60000 ms | 仅此项改为毫秒，步进 1 ms。150 ms 就是 0.15 秒。 |
+| 最长等待 | 30 s | 5–600 s | 正式任务的执行窗口，不是每轮重复计算 30 秒。 |
+
+**从旧版升级**：已有设置按原时长保留，旧版的 2 秒会显示为 2000 ms，不是 2 ms。想直接切到新参数，依次点 **设置 → 正式任务参数 → 恢复默认参数 → 保存设置**。这只重置计时三项，不重置场地优先级、方案、主题或通知。未保存过设置时直接使用新默认值。
+
+每轮查询和处理结束后再等待，实际发起间距还会受响应时间、系统调度和本机开销影响；不会每 150 ms 强行并发开新请求。正式确认页会列出三项参数；已建任务不热切换。离线演练使用自己的时钟，微信接收计时与本机界面刷新不受影响。请按场馆规则选择间隔，遇到 HTTP 429 会停止，不自动重试。
+
+### 7.2 保留的功能
 
 ![已记住后，在控制中心点击一键取钥。图中为合成凭据。](docs/images/one-home.png)
 
@@ -23,24 +39,24 @@
 
 ### 运行前
 
-> **先退出旧版，再打开 `羽时约 7.2 HTTP版.exe`。** 确认没有等待、查询、提交或停止中的任务后，右键原托盘图标 →「退出…」→「退出程序」。先核对窗口标题和侧栏 v7.2.0。7.x 共用数据目录，同一时间只能运行一个。旧程序不需要卸载。
+> **先退出旧版，再打开 `羽时约 7.3 HTTP版.exe`。** 确认没有等待、查询、提交或停止中的任务后，右键原托盘图标 →「退出…」→「退出程序」。先核对窗口标题和侧栏 v7.3.0。7.x 共用数据目录，同一时间只能运行一个。旧程序不需要卸载。
 >
 > **明文风险**：场馆接口只用 HTTP，不先尝试 HTTPS。预约密钥、查询与提交内容可能在传输中被截获或篡改；查场的参数还可能进入中间设备或服务端的日志。只在可信网络上使用，可信网络也不能代替加密。不接受时请使用官方入口或离线演练。[HTTP 明文传输说明](https://www.cloudflare.com/zh-cn/learning/ssl/why-is-http-not-secure/)
 
 > **本机保护≠传输加密。** 仅当你选择记住时，使用 [Windows 当前用户数据保护](https://learn.microsoft.com/zh-cn/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) 保存一条记录。这不绑定当前微信账号，也不能防范同一 Windows 账户内的其他使用者或程序。共用电脑请不要记住。本功能仅保护你自愿保存的资料，不是软件授权、版权加密或机器绑定。v7 仍无激活要求。
 >
-> **验证范围**：基于 `v7.1.1` 的独立副本。在 Windows 上用合成输入验证本机保存、重启、单次检查和删除；场馆请求在发送前截断并使用模拟响应。没有读取个人微信数据、使用真实密钥或下单。只读成功不证明个人身份、未来有效期或一定能预约。请遵守平台规则。
+> **验证范围**：基于 `v7.2.0` 的独立副本。在 Windows 上用合成输入验证本机保存、重启、单次检查和删除；场馆请求在发送前截断并使用模拟响应。没有读取个人微信数据、使用真实密钥或下单。只读成功不证明个人身份、未来有效期或一定能预约。请遵守平台规则。
 
 ## 这个版本改了什么
 
-| 操作 | 7.2.0 正式版行为 |
+| 操作 | 7.3.0 正式版行为 |
 | --- | --- |
 | 复制或粘贴 | 只从文本中提取凭据。接受原馆 HTTP / HTTPS 格式，不打开网址，不继承其中的目标地址、协议、日期或场馆。 |
 | 只读检查 | 手动同意、主动勾选接收后检查，或点带有明文提示的「一键取钥」。只向内置场馆的 `/GetForm.aspx` 查询明天的场地。 |
 | 记住与取回 | 只允许记住本次检查通过的密钥，原始网址、计划及检查通过状态不随之保存。下次取用重新检查。失败不自动改读剪贴板。 |
 | 创建正式任务 | 再次核对并勾选明文预约确认，沿用 v6 的 HTTP 查询及 `/HomefuntionV2json.aspx` 提交接口。密钥不放在 Referer 里。 |
 | HTTP 跳转或回执不明 | 不转发请求。查询遇到跳转就停止；提交无法确认则标为「待核对」，先到官方入口核实。 |
-| 回退到 7.1.1 | 先忘记本机密钥，确认无进行中的任务，再彻底退出，打开原目录的 `羽时约 HTTP版.exe`。未升级数据库格式。 |
+| 回退到 7.2.0 | 确认无活动任务，彻底退出后打开原目录的 `羽时约 7.2 HTTP版.exe`。数据表结构不变。7.2 仅显示向上取整的秒数，若在旧版保存设置，会按整秒重写。 |
 
 ## 首次没有现成密钥时，在电脑微信复制一次
 
@@ -57,15 +73,15 @@
 
 ## 1. 运行
 
-1. 从 [v7.2.0 发行页](https://github.com/Solitude8767/yushiyue/releases/tag/v7.2.0) 下载 **`YuShiYue-v7.2.0-Windows-x64.zip`** 与同名 `.sha256` 文件，放在同一目录。如只需运行，请勿下载 Source code。
-2. 使用压缩包时先解压到新目录。双击 **`羽时约 7.2 HTTP版.exe`**。适用于 Windows x64，需要可用的 Microsoft Edge WebView2 运行时。不需要安装 Python、Node.js、数据库或签发工具。
+1. 从 [v7.3.0 发行页](https://github.com/Solitude8767/yushiyue/releases/tag/v7.3.0) 下载 **`YuShiYue-v7.3.0-Windows-x64.zip`** 与同名 `.sha256` 文件，放在同一目录。如只需运行，请勿下载 Source code。
+2. 使用压缩包时先解压到新目录。双击 **`羽时约 7.3 HTTP版.exe`**。适用于 Windows x64，需要可用的 Microsoft Edge WebView2 运行时。不需要安装 Python、Node.js、数据库或签发工具。
 3. 在 **控制中心 → 快速演练** 试运行。点击任务看申请数、已确认场号和逐次提交结果。深浅主题在右上角切换。
 4. 在 **新建预约 → 离线演练** 选择“提交回执丢失”，练习如何处理待核对记录。演练与正式状态分开标记，演练不产生平台请求或费用。
 
 ```powershell
 # 在 Windows 包所在目录运行；确认输出与 .sha256 文件中的 64 位值相同
-Get-FileHash .\YuShiYue-v7.2.0-Windows-x64.zip -Algorithm SHA256
-Get-Content .\YuShiYue-v7.2.0-Windows-x64.zip.sha256
+Get-FileHash .\YuShiYue-v7.3.0-Windows-x64.zip -Algorithm SHA256
+Get-Content .\YuShiYue-v7.3.0-Windows-x64.zip.sha256
 ```
 
 ## 2. 从选择场地到核对结果
@@ -98,7 +114,7 @@ Get-Content .\YuShiYue-v7.2.0-Windows-x64.zip.sha256
 - 使用北京时间（UTC+8），日期选的是**打球当天**。定时执行在其前一天触发，默认 08:00，可自定。例如预约周六 19:00，设 08:00 就是周五早上启动。客户端允许选明天起 90 天内的日期，不代表场馆提前开放了 90 天的库存。
 - 若启动时刻已过，不会擅自立即下单。改期或明确选择“立即执行”，后者只针对明天。定时需要电脑保持唤醒、网络可用且程序运行。托盘不是系统后台服务，退出或关机后不会继续预约。
 - **允许部分成功**：符合偏好的候选出现就依序尝试。**候选够数再开始**：可用候选少于剩余数量时先不提交。平台不是原子批量交易，后一策略也可能部分成交。
-- 默认查询间隔 2 秒（1–60），单次请求超时参数 6 秒（2–30），最长等待 30 秒（5–600）。等待到期不再发起新提交，已发请求仍需等回执。出现限流、拒绝访问、格式不符等情况会停止相应查询。按官方规则设置，勿通过多实例或频繁查询规避限制。
+- 默认轮询间隔 150 ms（100–60000 ms），请求超时 3 s（2–30 s），最长等待 30 s（5–600 s）。等待到期不再发起新提交，已发请求仍需等回执。出现限流、拒绝访问、格式不符等情况会停止相应查询。按官方规则设置，勿通过多实例或频繁查询规避限制。
 
 ### 正式模式
 
@@ -129,7 +145,8 @@ Get-Content .\YuShiYue-v7.2.0-Windows-x64.zip.sha256
 - 默认不把预约密钥写到磁盘。只在你明确同意记住时，将一条受保护的凭据写入本机 `venue-key.v1.dpapi`。不保存原始链接，不写入任务、日志、模板、数据库或配置导出。仅 Windows 桌面版支持。不要分享完整链接、本机地址、个人数据库或原始订单截图。
 - **「清除本次」**只结束当前导入。本次打开内复用从识别起最多 30 分钟，退出或重载结束。**「忘记本机密钥」**删除本机保存的密钥并清除关联的临时凭据。单独保存的记录不会随退出、重新登录微信或卸载旧版而自动消失。到期拒绝取用，程序下次检查时尝试删除；这不是对物理磁盘及其他副本的安全擦除。已经创建的任务不会因此停止。软件不清除 Windows 剪贴板及历史。
 - “导出配置”只备份配置和常用方案。恢复会替换它们，不覆盖订单或本机密钥。整目录备份、迁移或回退前，请先忘记本机密钥，退出后再复制数据；排除 `*.dpapi` 和 `.ys-key-*.tmp`。不要为切换版本而覆盖当天记录。
-- 从 v6 升级：退出旧版，保留原目录。将 `reserve_settings.json` 交给“设置 → 导入配置”只迁移三馆场地选择、顺序和运行参数；毫秒间隔向上取整到秒，并按新版范围限制。无需迁移旧证书、密钥、历史日志或机器码。旧版网页源工程缺失，因此 v7 的界面从可维护源码重新实现，不依赖 v6 的压缩前端文件。
+- 数据兼容：7.3 的设置接口使用整数 `interval_ms`。SQLite 和 `ys-1` 备份另存 `interval`（向上取整的秒数，供 7.0–7.2 读取）。7.3 读取精确毫秒；仅有旧字段时乘以 1000。建议切换旧版前保留一份 7.3 配置导出，切回后可恢复毫秒精度。
+- 从 v6 升级：退出旧版，保留原目录。将 `reserve_settings.json` 交给“设置 → 导入配置”只迁移三馆场地选择、顺序和运行参数；保留原毫秒间隔，按新版范围限制，不再取整为秒。无需迁移旧证书、密钥、历史日志或机器码。旧版网页源工程缺失，因此 v7 的界面从可维护源码重新实现，不依赖 v6 的压缩前端文件。
 - HTTP 仅用于场馆业务，手动检查更新仍走 GitHub CLI，不会向 GitHub 发送预约密钥。默认不自动联网检查更新。可直接从 [Releases](https://github.com/Solitude8767/yushiyue/releases) 下载；也可在已安装并登录 GitHub CLI、且有仓库权限的机器上手动检查。新版本包仅在文件名、大小和 GitHub 的 SHA-256 摘要匹配时保存到 `updates`，不会自动执行或覆盖当前程序。退出旧版后解压到新目录使用。
 
 ## 5. 源码运行与复现
@@ -137,7 +154,7 @@ Get-Content .\YuShiYue-v7.2.0-Windows-x64.zip.sha256
 Windows x64，**CPython 3.14 x64**（使用了 3.14 语法），WebView2。以下命令在 PowerShell 运行。若未装 `py` 启动器，将 `py -3.14` 替换为 `& '本机 Python 3.14 的完整路径\python.exe'`。在空目录按标签克隆源码，或解压源码包，直接在项目根目录从创建虚拟环境开始。
 
 ```powershell
-git clone --branch v7.2.0 --depth 1 https://github.com/Solitude8767/yushiyue.git
+git clone --branch v7.3.0 --depth 1 https://github.com/Solitude8767/yushiyue.git
 cd .\yushiyue
 py -3.14 -m venv .venv
 $python = (Resolve-Path .\.venv\Scripts\python.exe).Path
@@ -155,6 +172,10 @@ $python = (Resolve-Path .\.venv\Scripts\python.exe).Path
 & $python -m pytest --cov=ysy --cov-report=term
 & $python launcher.py --self-test .\self-test.json
 & $python launcher.py --window-test .\window-test.json
+# 以下均在传输前拦截模拟查询，使用临时目录，不会发送真实请求。
+& $python tools\timing_check.py --full
+& $python tools\timing_check.py --interval-ms 287
+& $python tools\timing_check.py --code 429
 ```
 
 浏览器交互检查单独使用 Node.js ≥ 20、npm 和 Microsoft Edge。它启动隔离的临时本机服务和无头浏览器，不使用日常浏览器配置。
@@ -177,10 +198,10 @@ npm test
 ```powershell
 $env:YU_PYTHON = $python
 .\build_exe.bat
-& $python tools\release.py '.\dist\羽时约 7.2 HTTP版.exe' .\dist\release
+& $python tools\release.py '.\dist\羽时约 7.3 HTTP版.exe' .\dist\release
 ```
 
-`build_exe.bat` 依次检查依赖、回归测试和 PyInstaller 打包结果。新 EXE 经过自检与隐藏 WebView2 探针、旧授权组件检查后才进入 `dist`。`tools/release.py` 生成 `YuShiYue-v7.2.0-Windows-x64.zip`，只收集 EXE、快速使用、版本说明和内部 SHA-256 清单，校验 ZIP 后把程序单独解到临时中文目录，再做两项启动检查。仅本地打包，不会上传。
+`build_exe.bat` 依次检查依赖、回归测试和 PyInstaller 打包结果。新 EXE 经过自检与隐藏 WebView2 探针、旧授权组件检查后才进入 `dist`。`tools/release.py` 生成 `YuShiYue-v7.3.0-Windows-x64.zip`，只收集 EXE、快速使用、版本说明和内部 SHA-256 清单，校验 ZIP 后把程序单独解到临时中文目录，再做两项启动检查。仅本地打包，不会上传。
 
 ## 6. 源码地图
 
@@ -190,6 +211,7 @@ $env:YU_PYTHON = $python
 | `ysy/model.py` · `ysy/engine.py` | 场馆与时段、参数和时间校验，批次、独立时段、共享查询、停止及恢复。 |
 | `ysy/clipboard.py` · `ysy/intake.py` · `ysy/web/intake.js` | Windows 一次性接收、本次凭据、单次取回与只读检查、确认和倒计时。 |
 | `ysy/remembered.py` · `tests/test_saved.py` | 可选的当前 Windows 账户存储、到期、替换、撤销与离线测试。 |
+| `tools/timing_check.py` · `tests/test_timing.py` | 隔离的真实计时探针、毫秒换算、迁移、共享查询与停止测试。 |
 | `ysy/provider.py` | 本地演练与正式平台隔离，查询解析和回执分类。 |
 | `ysy/store.py` · `ysy/webapp.py` | SQLite、迁移与备份、回环地址 API、CSV 导出。 |
 | `ysy/web/` | 界面源文件、图标与本地短片。 |
@@ -199,7 +221,7 @@ $env:YU_PYTHON = $python
 ## 7. 常见问题
 
 - **打开后没有窗口？** 先再次启动同一个程序以唤回；检查系统托盘和 WebView2 运行时。托盘不可用时客户端会保留主窗口，不应强行结束仍有提交的进程。
-- **只看到旧版或找不到「一键取钥」？** 看标题「羽时约 7.2 HTTP版」和 v7.2.0；旧版须在无任务时从托盘彻底退出。没有保存记录时只显示「首次设置」；选过「本次打开内复用」时优先显示「继续使用」。开发用 `--web` 不提供本机记住。详见[微信取钥与排错](docs/微信取钥.md)。
+- **只看到旧版或找不到「一键取钥」？** 看标题「羽时约 7.3 HTTP版」和 v7.3.0；旧版须在无任务时从托盘彻底退出。没有保存记录时只显示「首次设置」；选过「本次打开内复用」时优先显示「继续使用」。开发用 `--web` 不提供本机记住。详见[微信取钥与排错](docs/微信取钥.md)。
 - **凭据检查失败？** 先在官方入口确认服务、账号、规则和网络。超时不一定是凭据失效。若要求跳转、平台接口变化或不允许 HTTP，请使用官方渠道。旧的独立连接检查工具只测 HTTPS，不代表本版结果。
 - **如何保留问题证据？** 记录客户端版本、演练/正式、场馆、时段、结果及脱敏日志。不要粘贴凭据、整段平台响应或包含个人信息的配置。
 - **如何查看升级前的版本？** [v6 源码](https://github.com/Solitude8767/yushiyue/tree/v6.0.0) · [v6 客户端归档](https://github.com/Solitude8767/yushiyue/releases/tag/v6.0.0) · [旧版说明](docs/v6-baseline.md) · [升级前审查](docs/v6-review.md)。v6 仍保留其历史授权逻辑，不能用 v7 的启动条件推断旧版可用性。

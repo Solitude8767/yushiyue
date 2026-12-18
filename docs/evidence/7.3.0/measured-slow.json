@@ -1,0 +1,28 @@
+{
+  "version": "7.3.0",
+  "synthetic_only": true,
+  "settings": {
+    "timeout_s": 3,
+    "poll_ms": 150,
+    "max_wait_s": 30
+  },
+  "intercept_status": 200,
+  "response_ms": 210,
+  "network_calls": 0,
+  "requests_intercepted": 5,
+  "non_query_requests": 0,
+  "order_attempts": 0,
+  "observed_timeout_s": [
+    3
+  ],
+  "after_response_gaps_ms": [
+    163.213,
+    163.574,
+    164.42,
+    166.644
+  ],
+  "median_gap_ms": 163.997,
+  "total_s": 1.728,
+  "last_query_relative_s": 1.4995,
+  "result": "stopped"
+}

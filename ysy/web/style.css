@@ -1425,6 +1425,63 @@ input[type='checkbox'] {
 .event .type {
   justify-self: start;
 }
+.field .timing-control {
+  display: flex;
+  align-items: center;
+  position: relative;
+  color: var(--muted);
+}
+.timing-control input[type='number'] {
+  padding-right: 43px;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.timing-control input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.timing-control b {
+  position: absolute;
+  right: 12px;
+  font-weight: 500;
+  pointer-events: none;
+}
+.timing-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  background: var(--tint);
+  padding: 10px 13px;
+  border-radius: 11px;
+  line-height: 1.6;
+  font-size: 13px;
+}
+.timing-hint output {
+  white-space: nowrap;
+  margin-right: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.timing-hint span {
+  color: var(--text);
+}
+#timing-card .section-title .link {
+  flex: none;
+}
+@media (max-width: 540px) {
+  #timing-card .fields.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #timing-card .section-title {
+    align-items: start;
+    gap: 6px;
+  }
+  .timing-hint output {
+    display: block;
+  }
+}
 .settings-court {
   margin-top: 18px;
 }

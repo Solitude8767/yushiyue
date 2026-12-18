@@ -100,8 +100,8 @@ def test_bad_input(kwargs):
 
 
 def test_options():
-    for h in ["timeout", "max_wait", "interval"]:
-        for value in [0, -1, float("inf"), float("nan"), True, "1", 999]:
+    for h in ["timeout", "max_wait", "interval_ms"]:
+        for value in [0, -1, float("inf"), float("nan"), True, "1", 60001]:
             with pytest.raises(Problem):
                 options({**DEFAULT, h: value})
 
