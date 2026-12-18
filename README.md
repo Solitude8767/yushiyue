@@ -1,10 +1,12 @@
 # 羽时约 · YuShiYue HTTP 版
 
-**Windows 羽毛球场地预约助手　·　v7.1.1 HTTP 本地兼容版　·　简体中文**
+**Windows 羽毛球场地预约助手　·　v7.1.1 HTTP 场馆兼容版　·　简体中文**
 
 一次选好多个时段，按场地偏好执行；结束后看到的不只是“完成”，而是**订到了哪几块、还差几块、哪些需要去平台核对**。在不输入任何账号信息的情况下，可以完整走一遍离线演练。
 
-[微信取钥图解](docs/微信取钥.md) · [快速使用](docs/快速使用.md) · [版本说明](CHANGELOG.md) · [测试与验收](docs/验收说明.md) · [v6 历史快照](https://github.com/Solitude8767/yushiyue/tree/v6.0.0)
+**[下载 Windows x64 版](https://github.com/Solitude8767/yushiyue/releases/download/v7.1.1/YuShiYue-v7.1.1-Windows-x64.zip)** · [v7.1.1 更新说明](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.1) · [SHA-256 校验文件](https://github.com/Solitude8767/yushiyue/releases/download/v7.1.1/YuShiYue-v7.1.1-Windows-x64.zip.sha256) · [回到 7.1.0（HTTPS）](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.0)
+
+[微信取钥图解](docs/微信取钥.md) · [快速使用](docs/快速使用.md) · [版本记录](CHANGELOG.md) · [测试与验收](docs/验收说明.md) · [v6 历史快照](https://github.com/Solitude8767/yushiyue/tree/v6.0.0)
 
 ![控制中心：选择场地、微信取钥、快速演练、进行中、今日已确认、待核对](docs/images/overview.png)
 
@@ -12,7 +14,7 @@
 >
 > **明文风险**：场馆接口只用 HTTP，不先尝试 HTTPS。预约密钥、查询与提交内容可能在传输中被截获或篡改；查场的参数还可能进入中间设备或服务端的日志。只在可信网络上使用，可信网络也不能代替加密。不接受时请使用官方入口或离线演练。[HTTP 明文传输说明](https://www.cloudflare.com/zh-cn/learning/ssl/why-is-http-not-secure/)
 
-> **使用范围**：这是基于 [私有仓库 v7.1.0](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.0) 的独立本地包，不是仓库上的 7.1.0 下载项。运行本地客户端不需要 GitHub 账号、激活码或授权文件。v7 不做软件加密、混淆、机器绑定、到期限制或在线激活。正式预约仍须使用本人有效的场馆凭据，并遵守平台规则。
+> **版本选择**：本版适用于旧版已识别微信链接、但场馆 HTTPS 连接失败的情况。它改变了通信协议，没有修复场馆证书。需要加密连接时请保留 [v7.1.0](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.0) 或使用官方入口。访问此私密仓库和下载发行包需要权限。运行本地客户端不需要 GitHub 账号、激活码或授权文件。v7 不做软件加密、混淆、机器绑定、到期限制或在线激活。正式预约仍须使用本人有效的场馆凭据，并遵守平台规则。
 >
 > **验证范围**：Windows 单文件、WebView2、浏览器、合成凭据与本机模拟 HTTP 场馆均已检查。2026-12-18 08:43（北京时间），对无参数预约页的一次 HEAD 得到 200、无跳转。这只能说明入口当时可访问。未使用任何真实 wxkey，未在场馆查场、下单或支付。场馆规则、登录状态与订单以官方渠道为准。
 
@@ -41,15 +43,15 @@
 
 ## 1. 运行
 
-1. 使用本地单文件，或选择同目录的 **`YuShiYue-v7.1.1-HTTP-Windows-x64.zip`** 和对应的 `.sha256` 校验文件。
+1. 在 [v7.1.1 发行页](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.1) 下载 **`YuShiYue-v7.1.1-Windows-x64.zip`** 和对应的 `.sha256` 校验文件。「Source code」仅包含源码。
 2. 使用压缩包时先解压到新目录。双击 **`羽时约 HTTP版.exe`**。适用于 Windows x64，需要可用的 Microsoft Edge WebView2 运行时。不需要安装 Python、Node.js、数据库或签发工具。
 3. 在 **控制中心 → 快速演练** 试运行。点击任务看申请数、已确认场号和逐次提交结果。深浅主题在右上角切换。
 4. 在 **新建预约 → 离线演练** 选择“提交回执丢失”，练习如何处理待核对记录。演练与正式状态分开标记，演练不产生平台请求或费用。
 
 ```powershell
 # 在 Windows 包所在目录运行；确认输出与 .sha256 文件中的 64 位值相同
-Get-FileHash .\YuShiYue-v7.1.1-HTTP-Windows-x64.zip -Algorithm SHA256
-Get-Content .\YuShiYue-v7.1.1-HTTP-Windows-x64.zip.sha256
+Get-FileHash .\YuShiYue-v7.1.1-Windows-x64.zip -Algorithm SHA256
+Get-Content .\YuShiYue-v7.1.1-Windows-x64.zip.sha256
 ```
 
 ## 2. 从选择场地到核对结果
@@ -114,15 +116,15 @@ Get-Content .\YuShiYue-v7.1.1-HTTP-Windows-x64.zip.sha256
 - 微信取钥默认离开页面或建好任务后清除本次导入。只读检查通过后可主动勾选「本次打开内复用」，从识别开始最多 30 分钟，不续期；清除、重载或退出后不能继续复用。已创建的任务使用独立运行会话，不会因清除而停止。换微信账号前务必清除并重新取钥。软件不会清空或修改 Windows 剪贴板及其历史。
 - “导出配置”只备份配置和常用方案。恢复会替换它们，不覆盖订单。完整备份须先彻底退出，再复制整个数据目录。在 7.1.1 和 7.1.0 间切换可直接使用同一份数据；不要为切换版本而覆盖当天记录。
 - 从 v6 升级：退出旧版，保留原目录。将 `reserve_settings.json` 交给“设置 → 导入配置”只迁移三馆场地选择、顺序和运行参数；毫秒间隔向上取整到秒，并按新版范围限制。无需迁移旧证书、密钥、历史日志或机器码。旧版网页源工程缺失，因此 v7 的界面从可维护源码重新实现，不依赖 v6 的压缩前端文件。
-- 本机 HTTP 兼容包未替换仓库正式版。手动更新只检查仓库正式版，不会把密钥发给 GitHub，也不改变 GitHub 的连接协议。默认不自动联网检查更新。可直接从 [Releases](https://github.com/Solitude8767/yushiyue/releases) 下载；也可在已安装并登录 GitHub CLI、且有仓库权限的机器上手动检查。新版本包仅在文件名、大小和 GitHub 的 SHA-256 摘要匹配时保存到 `updates`，不会自动执行或覆盖当前程序。退出旧版后解压到新目录使用。
+- HTTP 仅用于场馆业务，手动检查更新仍走 GitHub CLI，不会向 GitHub 发送预约密钥。默认不自动联网检查更新。可直接从 [Releases](https://github.com/Solitude8767/yushiyue/releases) 下载；也可在已安装并登录 GitHub CLI、且有仓库权限的机器上手动检查。新版本包仅在文件名、大小和 GitHub 的 SHA-256 摘要匹配时保存到 `updates`，不会自动执行或覆盖当前程序。退出旧版后解压到新目录使用。
 
 ## 5. 源码运行与复现
 
-Windows x64，**CPython 3.14 x64**（使用了 3.14 语法），WebView2。以下命令在 PowerShell 运行。若未装 `py` 启动器，将 `py -3.14` 替换为 `& '本机 Python 3.14 的完整路径\python.exe'`。本版使用随包提供的源码 ZIP；直接克隆私有仓库的默认分支不能保证得到此兼容版。
+Windows x64，**CPython 3.14 x64**（使用了 3.14 语法），WebView2。以下命令在 PowerShell 运行。若未装 `py` 启动器，将 `py -3.14` 替换为 `& '本机 Python 3.14 的完整路径\python.exe'`。使用有仓库读取权限的 Git 账号，按标签检出本次发行版本。
 
 ```powershell
-Expand-Archive .\YuShiYue-v7.1.1-HTTP-Source.zip .\source
-cd .\source\yushiyue
+git clone --branch v7.1.1 --depth 1 https://github.com/Solitude8767/yushiyue.git
+cd .\yushiyue
 py -3.14 -m venv .venv
 $python = (Resolve-Path .\.venv\Scripts\python.exe).Path
 & $python -m pip install -r requirements-lock.txt
@@ -164,7 +166,7 @@ $env:YU_PYTHON = $python
 & $python tools\release.py '.\dist\羽时约 HTTP版.exe' .\dist\release
 ```
 
-`build_exe.bat` 依次检查依赖、回归测试和 PyInstaller 打包结果。新 EXE 经过自检与隐藏 WebView2 探针、旧授权组件检查后才进入 `dist`。`tools/release.py` 只收集 EXE、快速使用、版本说明和内部 SHA-256 清单，校验 ZIP 后把程序单独解到临时中文目录，再做两项启动检查。构建中任何步骤失败都不要拿旧产物发布。
+`build_exe.bat` 依次检查依赖、回归测试和 PyInstaller 打包结果。新 EXE 经过自检与隐藏 WebView2 探针、旧授权组件检查后才进入 `dist`。`tools/release.py` 按 7.x 内置更新器识别的文件名生成 `YuShiYue-v7.1.1-Windows-x64.zip`，只收集 EXE、快速使用、版本说明和内部 SHA-256 清单，校验 ZIP 后把程序单独解到临时中文目录，再做两项启动检查。构建中任何步骤失败都不要拿旧产物发布。
 
 ## 6. 源码地图
 

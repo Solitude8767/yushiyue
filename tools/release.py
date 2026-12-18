@@ -35,7 +35,8 @@ def main():
     if source.name != expected:
         raise ValueError(f"请选择 {expected}。")
     digest = checksum(source)
-    filename = f"YuShiYue-v{VERSION}-HTTP-Windows-x64.zip"
+    # 7.x 检查更新只匹配这个文件名。HTTP 版在标题、发行说明及 EXE 名称中标识。
+    filename = f"YuShiYue-v{VERSION}-Windows-x64.zip"
     content = {
         expected: source,
         "快速使用.md": ROOT / "docs" / "快速使用.md",
