@@ -22,7 +22,7 @@ STAGING = threading.Lock()
 
 def cli():
     tool = shutil.which("gh.exe" if sys.platform == "win32" else "gh")
-    check(tool, "未找到 GitHub CLI。请登录 GitHub，在私密仓库的 Releases 中手动检查。", 422)
+    check(tool, "未找到 GitHub CLI。请登录 GitHub，在项目仓库的 Releases 中手动检查。", 422)
     return tool
 
 
@@ -54,7 +54,7 @@ def latest():
         return info
     except KeyError, TypeError, ValueError, subprocess.SubprocessError, OSError:
         raise Problem(
-            "无法读取私密发行版。请确认 GitHub CLI 登录和仓库权限，或手动打开 Releases。", 422
+            "无法读取项目发行版。请确认 GitHub CLI 登录和仓库权限，或手动打开 Releases。", 422
         ) from None
 
 

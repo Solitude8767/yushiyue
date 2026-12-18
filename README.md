@@ -1,10 +1,10 @@
-# 羽时约 · YuShiYue ｜ 一键复用预览
+# 羽时约 · YuShiYue ｜ 一键复用
 
-**Windows 羽毛球场地预约助手　·　v7.2.0 本地预览　·　HTTP 版**
+**Windows 羽毛球场地预约助手　·　v7.2.0 正式版　·　HTTP 版**
 
 一次选好多个时段，按场地偏好执行；结束后看到的不只是“完成”，而是**订到了哪几块、还差几块、哪些需要去平台核对**。在不输入任何账号信息的情况下，可以完整走一遍离线演练。
 
-**这是单独交付的预览版，不是 GitHub 正式发行。** [返回 v7.1.1 HTTP 正式版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.1) · [v7.1.0 HTTPS 版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.0)
+**[下载 Windows x64](https://github.com/Solitude8767/yushiyue/releases/download/v7.2.0/YuShiYue-v7.2.0-Windows-x64.zip)** · [v7.2.0 更新说明](https://github.com/Solitude8767/yushiyue/releases/tag/v7.2.0) · [返回 v7.1.1 HTTP 正式版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.1) · [v7.1.0 HTTPS 版](https://github.com/Solitude8767/yushiyue/releases/tag/v7.1.0)
 
 [微信取钥图解](docs/微信取钥.md) · [快速使用](docs/快速使用.md) · [版本记录](CHANGELOG.md) · [测试与验收](docs/验收说明.md) · [v6 历史快照](https://github.com/Solitude8767/yushiyue/tree/v6.0.0)
 
@@ -33,7 +33,7 @@
 
 ## 这个版本改了什么
 
-| 操作 | 7.2.0 本地预览行为 |
+| 操作 | 7.2.0 正式版行为 |
 | --- | --- |
 | 复制或粘贴 | 只从文本中提取凭据。接受原馆 HTTP / HTTPS 格式，不打开网址，不继承其中的目标地址、协议、日期或场馆。 |
 | 只读检查 | 手动同意、主动勾选接收后检查，或点带有明文提示的「一键取钥」。只向内置场馆的 `/GetForm.aspx` 查询明天的场地。 |
@@ -57,7 +57,7 @@
 
 ## 1. 运行
 
-1. 将本地预览包 **`YuShiYue-v7.2.0-Windows-x64.zip`** 与同名 `.sha256` 文件放在同一目录。也可直接运行交付的独立 EXE。旧版发行页没有这项预览功能。
+1. 从 [v7.2.0 发行页](https://github.com/Solitude8767/yushiyue/releases/tag/v7.2.0) 下载 **`YuShiYue-v7.2.0-Windows-x64.zip`** 与同名 `.sha256` 文件，放在同一目录。如只需运行，请勿下载 Source code。
 2. 使用压缩包时先解压到新目录。双击 **`羽时约 7.2 HTTP版.exe`**。适用于 Windows x64，需要可用的 Microsoft Edge WebView2 运行时。不需要安装 Python、Node.js、数据库或签发工具。
 3. 在 **控制中心 → 快速演练** 试运行。点击任务看申请数、已确认场号和逐次提交结果。深浅主题在右上角切换。
 4. 在 **新建预约 → 离线演练** 选择“提交回执丢失”，练习如何处理待核对记录。演练与正式状态分开标记，演练不产生平台请求或费用。
@@ -78,7 +78,7 @@ Get-Content .\YuShiYue-v7.2.0-Windows-x64.zip.sha256
 | 预约记录 | 按演练/正式、场馆、日期和结果筛选，查看统计，按当前条件导出 CSV。 |
 | 常用方案 | 新建、更新、另存、设为默认、复用或删除，最多 50 个。只存场馆、顺序、时段、数量、策略和时刻等选择。 |
 | 运行日志 | 分开查看系统、任务事件。按游标刷新，可清理或导出保留的日志；不保存原始网络回包。 |
-| 设置 | 各馆默认场地，连接和等待参数，通知、主题，导出/恢复配置，迁移 v6 参数，主动检查私密发行版。 |
+| 设置 | 各馆默认场地，连接和等待参数，通知、主题，导出/恢复配置，迁移 v6 参数，主动检查正式发行版。 |
 
 ![离线演练：两个时段申请三块，已确认两块，逐时段显示结果](docs/images/batch.png)
 
@@ -134,10 +134,10 @@ Get-Content .\YuShiYue-v7.2.0-Windows-x64.zip.sha256
 
 ## 5. 源码运行与复现
 
-Windows x64，**CPython 3.14 x64**（使用了 3.14 语法），WebView2。以下命令在 PowerShell 运行。若未装 `py` 启动器，将 `py -3.14` 替换为 `& '本机 Python 3.14 的完整路径\python.exe'`。先解压本次预览源码包，进入解压目录。7.1.1 正式版源码不包含本次变更。
+Windows x64，**CPython 3.14 x64**（使用了 3.14 语法），WebView2。以下命令在 PowerShell 运行。若未装 `py` 启动器，将 `py -3.14` 替换为 `& '本机 Python 3.14 的完整路径\python.exe'`。在空目录按标签克隆源码，或解压源码包，直接在项目根目录从创建虚拟环境开始。
 
 ```powershell
-# 本地预览版源码解压后包含 yushiyue 子目录
+git clone --branch v7.2.0 --depth 1 https://github.com/Solitude8767/yushiyue.git
 cd .\yushiyue
 py -3.14 -m venv .venv
 $python = (Resolve-Path .\.venv\Scripts\python.exe).Path
@@ -193,7 +193,7 @@ $env:YU_PYTHON = $python
 | `ysy/provider.py` | 本地演练与正式平台隔离，查询解析和回执分类。 |
 | `ysy/store.py` · `ysy/webapp.py` | SQLite、迁移与备份、回环地址 API、CSV 导出。 |
 | `ysy/web/` | 界面源文件、图标与本地短片。 |
-| `ysy/updates.py` | 用户主动触发的私密发行版读取和下载校验。 |
+| `ysy/updates.py` | 用户主动触发的正式发行版读取和下载校验。 |
 | `tests/` · `tools/` | 回归测试、浏览器交互、定时与托盘探针、发布程序；`tools/v6/` 仅用于历史回溯。 |
 
 ## 7. 常见问题

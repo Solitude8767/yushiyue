@@ -177,7 +177,7 @@ function nav() {
       )
       .join('')
   $('#sidebar').innerHTML =
-    `<button class="brand" data-act="go" data-value="home" aria-label="羽时约 HTTP版 控制中心">${logo}<span>羽时约<small>HTTP 预览版</small></span></button>
+    `<button class="brand" data-act="go" data-value="home" aria-label="羽时约 HTTP版 控制中心">${logo}<span>羽时约<small>HTTP 版</small></span></button>
   <nav><div class="nav-label">工作区</div>${group(['home', 'calendar', 'tasks', 'history', 'templates'])}
   <div class="nav-label">管理</div>${group(['logs', 'settings'])}</nav>
   <div class="side-foot"><div class="side-status"><span class="led"></span><span id="status-line">本机服务已连接</span></div>
@@ -764,8 +764,8 @@ function settings() {
       <div class="path"><small>本地数据目录</small><p>${esc(meta.directory)}</p></div>
       ${meta.desktop ? button('打开数据目录', 'folder', 'folder') : ''}
       </section><section class="card content form-stack">${panelTitle('关于羽时约', button('关于', 'about', 'info', 'link'))}
-      <div class="brand-block">${logo}<div><strong>羽时约 HTTP版</strong><small>本地预览 · v${meta.version}</small></div></div>
-      <p>一键取钥复用已保存的场馆密钥，不读取微信账号。手动检查更新只用 GitHub CLI 查询私密仓库的正式版。</p>
+      <div class="brand-block">${logo}<div><strong>羽时约 HTTP版</strong><small>Windows · v${meta.version}</small></div></div>
+      <p>一键取钥复用已保存的场馆密钥，不读取微信账号。手动检查更新只用 GitHub CLI 查询项目仓库的正式版。</p>
       <div class="flex">${button('检查更新', 'updates', 'refresh') + button('发行版本', 'releases', 'arrow', 'link')}</div>
       <div id="version-result" role="status"></div></section>
       </div></div>`
@@ -788,7 +788,7 @@ function closeWindow() {
 window.yuClose = closeWindow
 function showAbout() {
   modal(
-    '羽时约 HTTP版 · 预览 v' + meta.version,
+    '羽时约 HTTP版 · v' + meta.version,
     `<video controls muted playsinline preload="metadata" src="/ui/brand.mp4" aria-label="羽时约品牌短片"></video>
    <p>一键取钥只复用你自愿记住的密钥，不会从微信后台取新密钥。切换账号前请在控制中心忘记本机密钥。</p>
    <p>${httpRisk} 离线演练不会联系场馆。</p>
@@ -1152,7 +1152,7 @@ async function handle(act, v, el) {
       confirmBox(
         '下载 ' + v + '？',
         notice(
-          '将从私密 GitHub 仓库下载到本地数据目录的 updates 文件夹，核对大小和 SHA-256。不会安装、运行或覆盖当前程序。',
+          '将从 GitHub 项目仓库下载到本地数据目录的 updates 文件夹，核对大小和 SHA-256。不会安装、运行或覆盖当前程序。',
         ),
         '下载校验',
         () => {

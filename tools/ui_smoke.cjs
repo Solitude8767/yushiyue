@@ -115,7 +115,7 @@ async function inspect(tag) {
   await shot('.metrics', 'metrics')
   await shot('#sidebar', 'nav')
   assert.match(await page.title(), /羽时约 HTTP版/)
-  assert.match(await page.textContent('.brand small'), /HTTP 预览版/)
+  assert.match(await page.textContent('.brand small'), /HTTP 版/)
   assert.match(await page.textContent('.side-info'), /7\.2\.0/)
   ok('initial dashboard with distinct HTTP edition and version')
   if (!process.env.YU_CHROMIUM) {
